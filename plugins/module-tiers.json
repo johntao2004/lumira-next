@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "description": "Two-tier module classification separating immutable Platform Core capabilities from opt-in Extension Plugins. Future business verticals (ERP/Finance, CRM, OA) must be built as independent subsystems using framework/* contracts rather than added under plugins/.",
+  "platformCore": [
+    "audit-console",
+    "authentication-console",
+    "delivery-console",
+    "delivery-settings",
+    "dictionaries",
+    "directory",
+    "event-console",
+    "file-console",
+    "file-retention",
+    "monitoring",
+    "navigation-console",
+    "notifications",
+    "personal-files",
+    "profile-console",
+    "site-console"
+  ],
+  "optionalExtensions": [
+    "ai",
+    "alipay-pay",
+    "cluster-runtime",
+    "diffuse-avatar",
+    "feedback",
+    "localization",
+    "mfa",
+    "payment-core",
+    "sensitive-words",
+    "wechat-pay"
+  ]
+}

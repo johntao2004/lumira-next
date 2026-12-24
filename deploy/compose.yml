@@ -61,6 +61,15 @@ services:
         condition: service_healthy
       office-worker:
         condition: service_healthy
+    mem_limit: 2g
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - files_data:/data/files
     networks:
@@ -99,6 +108,15 @@ services:
     build:
       context: ..
       dockerfile: deploy/web.Dockerfile
+    mem_limit: 256m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - proxy
     depends_on:
@@ -109,6 +127,15 @@ services:
       dockerfile: deploy/web.Dockerfile
       target: edge
     restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - 127.0.0.1:8010:8010
     volumes:

@@ -7,6 +7,7 @@ resources:
   - server.yaml
   - office-worker.yaml
   - web.yaml
+  - network-policy.yaml
 configMapGenerator:
   - name: lumira-capacity
     literals:

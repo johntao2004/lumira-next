@@ -32,15 +32,19 @@ RUN set -eu; \
 
 FROM caddy:2.11.7-alpine AS patched-caddy
 COPY --from=caddy-build /out/caddy /usr/bin/caddy
+ENV XDG_CONFIG_HOME=/tmp/caddy-config \
+    XDG_DATA_HOME=/tmp/caddy-data
 
 # 网关与静态站点共享已修补的二进制，各自保留配置职责。
 # Gateway and static site share the patched binary while keeping separate configuration.
 FROM patched-caddy AS edge
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+USER 10001:10001
 EXPOSE 8010
 
 FROM patched-caddy AS web
 COPY deploy/web.Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /workspace/csp.caddy /etc/caddy/csp.caddy
 COPY --from=build /workspace/apps/web/dist /srv
+USER 10001:10001
 EXPOSE 8010
