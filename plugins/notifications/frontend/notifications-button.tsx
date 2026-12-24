@@ -22,8 +22,8 @@ export function NotificationsButton() {
   const [page, setPage] = useState(1);
   useEffect(() => { setPage(1); }, [readState]);
   const pageSize = 8;
-  const count = useQuery({ queryKey: ["notifications", "unread-count"], queryFn: () => api<number>("/account/notifications/unread-count"), refetchInterval: 5_000, refetchOnWindowFocus: true });
-  const list = useQuery({ queryKey: ["notifications", "inbox", readState, page], queryFn: () => api<PageResult<NotificationEntry>>(`/account/notifications?page=${page}&pageSize=${pageSize}&read=${readState === "read"}`), enabled: open, staleTime: 0, refetchInterval: 5_000, refetchOnWindowFocus: true });
+  const count = useQuery({ queryKey: ["notifications", "unread-count"], queryFn: () => api<number>("/account/notifications/unread-count"), refetchInterval: 30_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const list = useQuery({ queryKey: ["notifications", "inbox", readState, page], queryFn: () => api<PageResult<NotificationEntry>>(`/account/notifications?page=${page}&pageSize=${pageSize}&read=${readState === "read"}`), enabled: open, staleTime: 0, refetchInterval: 15_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
   const refresh = () => {
     setPage(1);
     void client.invalidateQueries({ queryKey: ["notifications"] });

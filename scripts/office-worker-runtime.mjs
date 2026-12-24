@@ -280,7 +280,7 @@ export async function startOfficeWorker({
   networkName = `lumira-office-${ownerId}-${profile}-private`,
   image = `lumira-office-worker:${ownerId}-${profile}`,
   externalNetwork = false,
-  buildImage = true,
+  buildImage,
 } = {}) {
   requireDocker();
   const { project } = paths(profile);
@@ -374,13 +374,26 @@ export async function startOfficeWorker({
     env,
     allowedEndpoints: existingContainers.allowedEndpoints,
   });
+  let shouldBuild = buildImage;
+  if (shouldBuild === undefined) {
+    if (process.env.LUMIRA_OFFICE_WORKER_REBUILD === "1") {
+      shouldBuild = true;
+    } else {
+      try {
+        run("docker", ["image", "inspect", image], { env, stdio: "pipe" });
+        shouldBuild = false;
+      } catch {
+        shouldBuild = true;
+      }
+    }
+  }
   run(
     "docker",
     [
       ...compose,
       "up",
       "-d",
-      ...(buildImage ? ["--build"] : ["--no-build"]),
+      ...(shouldBuild ? ["--build"] : ["--no-build"]),
       "office-worker",
       "office-worker-ingress",
     ],

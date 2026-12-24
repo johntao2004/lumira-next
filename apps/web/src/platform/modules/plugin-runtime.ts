@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getAuthorizationContext } from '../api/client';
-import { pluginSdkModules, type PluginSdkModules } from './plugin-sdk';
+import type { PluginSdkModules } from './plugin-sdk';
 import { accountAvatarKey } from '../api/account-avatar-contract';
 import { registerPluginPages } from './page-store';
 import type { FrontendModule } from './types';
@@ -20,8 +20,13 @@ declare global {
 let runtimeObservers=0;
 let flushQueued=false;
 let currentNotify:(()=>void)|null=null;
+let sdkPromise:Promise<PluginSdkModules>|null=null;
 const pending=new Map<string,{version:string;digest:string;revision:string|null|undefined;script:HTMLScriptElement;resolve:(module:FrontendModule)=>void;reject:(error:Error)=>void}>();
 const loaded=new Map<string,{digest:string;revision:string|null|undefined;remove:()=>void;script:HTMLScriptElement;styles:HTMLLinkElement[]}>();
+function ensurePluginSdk():Promise<PluginSdkModules>{
+ if(!sdkPromise)sdkPromise=import('./plugin-sdk').then(mod=>mod.pluginSdkModules,error=>{sdkPromise=null;throw error;});
+ return sdkPromise;
+}
 function scheduleLoadedFlush(client:ReturnType<typeof useQueryClient>,fallbackNotify:()=>void){
  if(!currentNotify)currentNotify=fallbackNotify;
  if(flushQueued)return;
@@ -41,13 +46,13 @@ function isFixedPluginGraph(plugins:PluginView[]|undefined):boolean{
 }
 function assetUrl(digest:string,file:string){const url=new URL(`/api/platform/modules/plugins/assets/${digest}/${file}`,window.location.origin);const revision=getAuthorizationContext()?.revision;if(!revision)throw new Error('authorizationContextUnavailable');url.searchParams.set('authorizationContextRevision',revision);return url.toString();}
 function loadPlugin(plugin:PluginView):Promise<FrontendModule>{
- const w=window;w.__lumiraPluginSdk=pluginSdkModules;
+ const w=window;
  w.__lumiraRegisterPlugin=(id,bundle)=>{const waiter=pending.get(id);if(!waiter||document.currentScript!==waiter.script){w.LumiraPluginBundle=undefined;return;}
   const module=Object.values(bundle).find(m=>m?.id===id);
   if(!module||module.version!==waiter.version){pending.delete(id);waiter.reject(new Error('pluginFrontendIncompatible'));}else waiter.resolve(module);
   w.LumiraPluginBundle=undefined;
  };
- return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=assetUrl(plugin.digest,'plugin.js');const revision=getAuthorizationContext()?.revision;pending.set(plugin.id,{version:plugin.version,digest:plugin.digest,revision,script,resolve,reject});
+ return new Promise((resolve,reject)=>{const script=document.createElement('script');const revision=getAuthorizationContext()?.revision;pending.set(plugin.id,{version:plugin.version,digest:plugin.digest,revision,script,resolve,reject});
   script.onload=()=>{if(pending.get(plugin.id)?.script===script)fail(new Error('pluginFrontendMissing'));};
   script.onerror=()=>fail(new Error('pluginFrontendLoadFailed'));
   // 仅在注册动作已兑现 Promise 后才移除 pending 项。
@@ -56,7 +61,7 @@ function loadPlugin(plugin:PluginView):Promise<FrontendModule>{
   const timer=setTimeout(()=>fail(new Error('pluginFrontendLoadFailed')),15000);
   const fail=(error:Error)=>{clearTimeout(timer);if(pending.get(plugin.id)?.script===script)pending.delete(plugin.id);script.remove();styles.forEach(s=>s.remove());reject(error);};
   const waiter=pending.get(plugin.id)!;waiter.reject=fail;waiter.resolve=module=>{if(pending.get(plugin.id)!==waiter||getAuthorizationContext()?.revision!==revision){fail(new Error('pluginFrontendCancelled'));return;}clearTimeout(timer);pending.delete(plugin.id);try{if(module.routes.length!==plugin.manifest.routes.length||module.routes.some(r=>!plugin.manifest.routes.some(expected=>expected.id===r.id)))throw new Error('pluginFrontendIncompatible');loaded.set(plugin.id,{digest:plugin.digest,revision,remove:registerPluginPages(module),script,styles});resolve(module);}catch(error){script.remove();styles.forEach(s=>s.remove());reject(error);}};
-  document.head.appendChild(script);
+  void ensurePluginSdk().then(sdk=>{if(pending.get(plugin.id)?.script!==script)return;w.__lumiraPluginSdk=sdk;script.src=assetUrl(plugin.digest,'plugin.js');document.head.appendChild(script);},()=>fail(new Error('pluginFrontendLoadFailed')));
  });
 }
 export function usePluginRuntime(){

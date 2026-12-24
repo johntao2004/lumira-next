@@ -45,6 +45,7 @@ try {
       profile: "maven-tests",
       hostPort: 18092,
       testMode: true,
+      buildImage: true,
     });
   }
   const args = ["-f", "backend/pom.xml", "-B", ...mavenOptions, ...requestedGoals];

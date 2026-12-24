@@ -1,16 +1,22 @@
+# syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
 COPY --from=node-runtime /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
-RUN corepack enable pnpm && corepack prepare pnpm@10.33.0 --activate
-COPY . .
-RUN pnpm install --frozen-lockfile
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends python3 unzip zip \
     && rm -rf /var/lib/apt/lists/*
-RUN ./backend/mvnw -f pom.xml -pl backend -am -B -DskipTests package
+RUN corepack enable pnpm && corepack prepare pnpm@10.33.0 --activate
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/web/package.json apps/web/package.json
+COPY patches/ patches/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
+COPY . .
+RUN --mount=type=cache,target=/root/.m2/repository \
+    ./backend/mvnw -f pom.xml -pl backend -am -B -DskipTests package
 RUN pnpm plugins:build --no-host
 RUN node scripts/plugin-runtime-lock.mjs --bundle backend/target/plugin-runtime/bundle
 

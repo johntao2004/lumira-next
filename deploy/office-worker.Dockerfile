@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
@@ -8,7 +9,8 @@ WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
 COPY --from=node-runtime /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
 COPY . .
-RUN node --version && ./backend/mvnw -f pom.xml -pl backend -am -B -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.m2/repository \
+    node --version && ./backend/mvnw -f pom.xml -pl backend -am -B -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app

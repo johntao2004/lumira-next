@@ -479,7 +479,9 @@ public final class OfficeWorkerServer {
         command.add(java);
         command.add("-XX:ActiveProcessorCount=1");
         command.add("-XX:+UseSerialGC");
-        command.add("-XX:CICompilerCount=2");
+        command.add("-XX:TieredStopAtLevel=1");
+        command.add("-XX:-UsePerfData");
+        command.add("-XX:CICompilerCount=1");
         command.add("-Xss512k");
         command.add("-Xms16m");
         command.add(

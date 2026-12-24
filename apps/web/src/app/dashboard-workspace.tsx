@@ -112,10 +112,20 @@ export function Workspace({ children = null }: { children?: React.ReactNode }) {
       }
     };
     patch();
-    const observer = new MutationObserver(patch);
-    observer.observe(document.body, { childList: true, subtree: true });
+    let rafId = 0;
+    const schedulePatch = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        patch();
+      });
+    };
+    const target = document.querySelector(".ant-pro-global-header") ?? document.body;
+    const observer = new MutationObserver(schedulePatch);
+    observer.observe(target, { childList: true, subtree: true });
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       observer.disconnect();
       document.removeEventListener("keydown", onKeyDown);
     };
