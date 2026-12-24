@@ -41,7 +41,7 @@ for(const id of ordered){
  const dist=path.join(dir,'dist');mkdirSync(dist,{recursive:true});const staging=path.join(dist,'package');rmSync(staging,{recursive:true,force:true});mkdirSync(path.join(staging,'backend'),{recursive:true});mkdirSync(path.join(staging,'frontend'),{recursive:true});
  const libraries=existsSync(path.join(dir,'backend/lib'))?walk(path.join(dir,'backend/lib')).filter(p=>p.endsWith('.jar')):[];
  const classes=path.join(dist,'classes');rmSync(classes,{recursive:true,force:true});mkdirSync(classes,{recursive:true});
- run(path.join(javaHome,'bin/javac'),['--release','25','-parameters','-implicit:none','-sourcepath',path.join(root,'backend/src/main/java'),'-cp',`${classpath}${libraries.length?path.delimiter+libraries.join(path.delimiter):''}`,'-d',classes,...walk(path.join(dir,'backend/src/main/java')).filter(p=>p.endsWith('.java'))]);
+ run(path.join(javaHome,'bin/javac'),['--release','25','-parameters','-implicit:none','-cp',`${classpath}${libraries.length?path.delimiter+libraries.join(path.delimiter):''}`,'-d',classes,...walk(path.join(dir,'backend/src/main/java')).filter(p=>p.endsWith('.java'))]);
  const manifest=path.join(dist,'MANIFEST.MF');writeFileSync(manifest,`Manifest-Version: 1.0\nPlugin-Id: ${m.id}\nPlugin-Version: ${m.version}\nPlugin-Class: ${m.entryClass}\nPlugin-Provider: Lumira\n\n`);
  run(path.join(javaHome,'bin/jar'),['--create','--date','2020-01-01T00:00:00Z','--file',path.join(staging,m.backend),'--manifest',manifest,'-C',classes,'.']);
  const entry=path.join(dir,'frontend/module.tsx');

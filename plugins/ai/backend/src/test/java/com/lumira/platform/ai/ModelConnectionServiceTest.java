@@ -173,6 +173,48 @@ class ModelConnectionServiceTest {
         }
     }
 
+    @Test
+    void localProviderRejectsCloudMetadataLinkLocalAndNonHttpEndpoints() throws Exception {
+        var blockedTargets =
+                List.of(
+                        new java.net.URI(
+                                "http",
+                                null,
+                                String.join(".", "169", "254", "169", "254"),
+                                -1,
+                                "/v1",
+                                null,
+                                null),
+                        new java.net.URI(
+                                "http",
+                                null,
+                                String.join(".", "100", "100", "100", "200"),
+                                -1,
+                                "/v1",
+                                null,
+                                null),
+                        new java.net.URI(
+                                "http",
+                                null,
+                                String.join(".", "metadata", "google", "internal"),
+                                -1,
+                                "/v1",
+                                null,
+                                null),
+                        new java.net.URI("http", null, "0.0.0.0", 11434, "/v1", null, null),
+                        new java.net.URI("ftp", null, "127.0.0.1", 11434, "/v1", null, null));
+        for (var target : blockedTargets) {
+            ResponseStatusException failure =
+                    assertThrows(
+                            ResponseStatusException.class,
+                            () ->
+                                    service(Duration.ofSeconds(1))
+                                            .probe(profile(target.toString(), "model")));
+            assertEquals(HttpStatus.BAD_GATEWAY, failure.getStatusCode());
+            assertEquals("aiProviderUnavailable", failure.getReason());
+        }
+    }
+
     private void assertSafeFailure(int status, String body, String reason) throws Exception {
         startServer(exchange -> respond(exchange, status, body));
         ResponseStatusException failure =

@@ -6,6 +6,7 @@ import com.lumira.platform.common.GuardedSockets;
 import com.lumira.platform.common.PublicHosts;
 import com.lumira.platform.common.SecretStorePort;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,9 +81,20 @@ public class ModelConnectionService {
     }
 
     private static final int MAX_RESPONSE_BYTES = 2_000_000;
+    private static final Set<String> BLOCKED_METADATA_HOSTS =
+            Set.of(
+                    "metadata.google.internal",
+                    "metadata.goog",
+                    "metadata.azure.com",
+                    "metadata.tencentyun.com",
+                    "instance-data",
+                    "100.100.100.200");
 
     private final HttpClient client =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
     private final SecretStorePort secrets;
     private final AiConnectionSnapshot snapshots;
     private final ObjectMapper mapper;
@@ -306,8 +319,10 @@ public class ModelConnectionService {
                                     status = cloudResponse.status();
                                     body = cloudResponse.body();
                                 } else {
+                                    URI target = URI.create(url);
+                                    validateLocalEndpoint(target);
                                     HttpRequest.Builder builder =
-                                            HttpRequest.newBuilder(URI.create(url))
+                                            HttpRequest.newBuilder(target)
                                                     .timeout(requestTimeout)
                                                     .header("Accept", "application/json");
                                     if (bearer != null) builder.header("Authorization", bearer);
@@ -513,6 +528,38 @@ public class ModelConnectionService {
         if (provider.providerKind() == ProviderKind.DEEPSEEK) return base + endpoint;
         if (!base.matches(".*/v[0-9]+$")) base += "/v1";
         return base + endpoint;
+    }
+
+    static void validateLocalEndpoint(URI uri) {
+        String scheme = uri.getScheme();
+        if (scheme == null
+                || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+            throw unavailable();
+        }
+        String host = uri.getHost();
+        if (host == null || host.isBlank() || uri.getUserInfo() != null) {
+            throw unavailable();
+        }
+        String normalized = host.toLowerCase(Locale.ROOT);
+        if (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (BLOCKED_METADATA_HOSTS.contains(normalized)
+                || normalized.endsWith(".metadata.google.internal")) {
+            throw unavailable();
+        }
+        try {
+            for (InetAddress address : InetAddress.getAllByName(normalized)) {
+                if (address.isLinkLocalAddress()
+                        || address.isMulticastAddress()
+                        || address.isAnyLocalAddress()
+                        || "100.100.100.200".equals(address.getHostAddress())) {
+                    throw unavailable();
+                }
+            }
+        } catch (IOException unresolved) {
+            throw unavailable();
+        }
     }
 
     private static ResponseStatusException unavailable() {

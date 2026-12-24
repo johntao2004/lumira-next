@@ -76,7 +76,7 @@ public class ProbePlugin extends PluginEntry {
 }'''.replace("__OWNER__", owner).replace("__CLAIMED__", claimed)
     java = work / "ProbePlugin.java"
     java.write_text(source)
-    classpath = str(smoke.ROOT / "backend/target/classes") + os.pathsep + (smoke.ROOT / "backend/target/plugin-classpath.txt").read_text().strip()
+    classpath = (smoke.ROOT / "framework/plugin-build/target/plugin-classpath.txt").read_text().strip()
     subprocess.run([str(smoke.JAVA / "javac"), "--release", "25", "-parameters", "-cp", classpath, "-d", str(classes), str(java)], check=True)
     jar_manifest = work / "MANIFEST.MF"
     jar_manifest.write_text(f"Manifest-Version: 1.0\nPlugin-Id: {owner}\nPlugin-Version: 1.0.0\nPlugin-Class: com.lumira.plugins.paymentprobe.ProbePlugin\n\n")
