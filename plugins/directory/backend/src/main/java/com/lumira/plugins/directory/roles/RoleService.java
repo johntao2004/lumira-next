@@ -36,8 +36,8 @@ public class RoleService implements DirectoryRoleAssignmentServicePort {
         return Set.copyOf(result);
     }
 
-    public static final Set<String> PERMISSIONS = PlatformPermissionCatalog.permissions();
-    private static final Set<String> PLATFORM_AUTHORITIES = platformAuthorities();
+    public static final Set<String> PERMISSIONS = platformAuthorities();
+    private static final Set<String> PLATFORM_AUTHORITIES = PERMISSIONS;
 
     /**
      * 将历史页面迁入插件时绝不能改变其权限委派范围。 Moving a legacy page into a plugin must never change who can delegate
@@ -648,7 +648,7 @@ public class RoleService implements DirectoryRoleAssignmentServicePort {
         jdbc.sql(
                         """
                         WITH actor AS (
-                            SELECT id FROM platform_use
+                            SELECT id FROM platform_user
                              WHERE username=:name AND enabled AND deleted_at IS NULL
                         ), effective AS (
                             SELECT authority FROM platform_effective_authority e
@@ -660,7 +660,7 @@ public class RoleService implements DirectoryRoleAssignmentServicePort {
                               JOIN effective ON effective.authority=a.authority
                             UNION ALL
                             SELECT ra.authority, r.data_scope
-                              FROM platform_user_role u
+                              FROM platform_user_role ur
                               JOIN actor ON ur.user_id=actor.id
                               JOIN platform_role r ON r.id=ur.role_id AND r.enabled
                               JOIN platform_role_authority ra ON ra.role_id=r.id
@@ -1050,7 +1050,7 @@ public class RoleService implements DirectoryRoleAssignmentServicePort {
         jdbc.sql(
                         """
                         SELECT r.id,r.code,r.data_scope,ra.authority
-                          FROM platform_role
+                          FROM platform_role r
                           LEFT JOIN platform_role_authority ra ON ra.role_id=r.id
                          WHERE r.enabled=true AND r.code IN (:codes)
                         """)

@@ -334,11 +334,19 @@ class UserXlsxImportServiceTest {
                             when(spec.param(anyString(), any())).thenReturn(spec);
                             when(spec.query(any(RowMapper.class))).thenReturn(mapped);
                             if (sql.contains("version"))
-                                when(mapped.list()).thenReturn(List.of(Map.entry("qa", 3L)));
+                                when(mapped.list())
+                                        .thenReturn(
+                                                List.of(
+                                                        Map.entry(
+                                                                "qa",
+                                                                new UserXlsxImportService
+                                                                        .CodeReference(
+                                                                        roleId, 3L))));
                             else when(mapped.list()).thenReturn(List.of(roleId));
                             return spec;
                         });
         var roles = mock(RoleService.class);
+        when(roles.delegableRoleCodes(ACTOR, Set.of("qa"))).thenReturn(Set.of("qa"));
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "rolePermissionDelegationDenied"))
                 .when(roles)
                 .validateImportAssignment(isNull(), eq(Set.of(roleId)), eq(ACTOR));

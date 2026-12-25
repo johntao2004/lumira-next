@@ -700,7 +700,7 @@ public class UserXlsxImportService {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     }
 
-    private record CodeReference(UUID id, long version) {}
+    record CodeReference(UUID id, long version) {}
 
     private static Map<String, Long> referenceVersions(Map<String, CodeReference> references) {
         return references.entrySet().stream()

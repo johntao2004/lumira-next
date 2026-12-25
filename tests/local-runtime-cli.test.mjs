@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -25,7 +26,7 @@ const hash = (value) => createHash("sha256").update(value).digest("hex");
 function fixture({ targetPluginIds = pluginIds, targetConnections = 0 } = {}) {
   if (process.platform === "win32") return null;
 
-  const root = mkdtempSync(path.join(os.tmpdir(), "lumira-local-runtime-cli-test-"));
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "lumira-local-runtime-cli-test-")));
   temporaryRoots.push(root);
   const scriptsDirectory = path.join(root, "scripts");
   const runtimeDirectory = path.join(root, ".runtime");
