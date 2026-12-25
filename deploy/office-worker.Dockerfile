@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM node:26-bookworm-slim AS node-runtime
+FROM node:26.15.1-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/

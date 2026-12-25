@@ -1,14 +1,14 @@
-FROM node:26-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 WORKDIR /workspace
-RUN corepack enable
+RUN npm install -g pnpm@10.33.0
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY patches/ patches/
-RUN corepack pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile
 COPY apps/web apps/web
 COPY plugins/ plugins/
 RUN ln -s ../apps/web/node_modules plugins/node_modules
-RUN corepack pnpm build
+RUN pnpm build
 COPY scripts/generate-csp.mjs scripts/generate-csp.mjs
 RUN node scripts/generate-csp.mjs apps/web/dist/index.html /workspace/csp.caddy
 FROM golang:1.26.9-alpine3.23 AS caddy-build

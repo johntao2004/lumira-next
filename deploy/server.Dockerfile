@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
-FROM node:26-bookworm-slim AS node-runtime
+FROM node:26.15.1-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
 COPY --from=node-runtime /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends python3 unzip zip \
+    && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 python3 unzip zip \
     && rm -rf /var/lib/apt/lists/*
-RUN corepack enable pnpm && corepack prepare pnpm@10.33.0 --activate
+RUN npm install -g pnpm@10.33.0
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY patches/ patches/
