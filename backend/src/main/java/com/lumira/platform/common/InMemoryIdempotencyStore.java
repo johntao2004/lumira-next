@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Component;
  * memory stays strictly capped even under high traffic.
  */
 @Component
-@ConditionalOnMissingBean(IdempotencyStore.class)
 public final class InMemoryIdempotencyStore implements IdempotencyStore {
     private static final int MAX_ENTRIES = 10_000;
 
