@@ -37,7 +37,7 @@ services:
   office-worker-ingress:
     container_name: ${LUMIRA_OFFICE_WORKER_INGRESS_CONTAINER_NAME:-lumira-next-office-worker-ingress}
     restart: unless-stopped
-    image: node:24-bookworm-slim
+    image: node:26-bookworm-slim
     command:
       - node
       - -e

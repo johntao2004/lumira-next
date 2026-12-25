@@ -34,7 +34,7 @@ http://127.0.0.1:8010/user/login 均返回 HTTP 200，再开始依赖服务的�
 - `www.postgresql.org`
 - `apt.postgresql.org`
 
-安装器支持 Ubuntu 和 Debian。Debian 普通用户默认使用无需 sudo 的方案：工具链保存在仓库之外的 `/workspace/lumira-tools/linux`（其他 VM 使用 `$HOME/.local/share/lumira-cloud`，可用 `LUMIRA_CLOUD_TOOLS_DIR` 指定）；Node 24 和 Temurin JDK 25 下载包验证 SHA-256，PostgreSQL 18.6 从官方源码校验后编译，保留 zlib，省去开发环境不需要的 ICU 和 psql 行编辑。缺少的 flex、bison、m4 使用系统提供的官方发行版签名密钥，在工具目录内建立隔离 apt 索引、下载并解包；不读取受限的系统 apt 配置，不修改系统。VM 需提供 gcc、make、perl、python3、curl、tar、sha256sum、dpkg-deb 和 apt-get。Ubuntu 普通用户可加 `LUMIRA_CLOUD_USERSPACE=1` 使用同一方案；原有 Ubuntu root/免交互 sudo 方案仍使用官方签名 apt 源。pnpm 固定为 10.33.0。npm/pnpm 元数据缓存显式放在工具目录，并复用已有 workspace 的 pnpm store。Maven Wrapper 下载目录和依赖缓存显式放在工具目录，不依赖可写的 `~/.m2`。云端默认使用 [Google 官方 Maven Central 镜像](https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror)，避免共享出口 Central 429；Wrapper 发行包固定 SHA-256。Maven 在 VM 提供 `/etc/ssl/certs/java/cacerts` 时使用现有系统 Java 信任库，保持 TLS 验证；不导入未经信任的证书。可用 `LUMIRA_CLOUD_MAVEN_MIRROR` 选择 `https://repo.maven.apache.org/maven2` 或 `https://repo1.maven.org/maven2`。每次加载 cloud-env 时从当前云端代理环境生成权限 0600 的 Maven settings，避免把临时代理凭据写入源码或固化在快照中。
+安装器支持 Ubuntu 和 Debian。Debian 普通用户默认使用无需 sudo 的方案：工具链保存在仓库之外的 `/workspace/lumira-tools/linux`（其他 VM 使用 `$HOME/.local/share/lumira-cloud`，可用 `LUMIRA_CLOUD_TOOLS_DIR` 指定）；Node 26 和 Temurin JDK 25 下载包验证 SHA-256，PostgreSQL 18.6 从官方源码校验后编译，保留 zlib，省去开发环境不需要的 ICU 和 psql 行编辑。缺少的 flex、bison、m4 使用系统提供的官方发行版签名密钥，在工具目录内建立隔离 apt 索引、下载并解包；不读取受限的系统 apt 配置，不修改系统。VM 需提供 gcc、make、perl、python3、curl、tar、sha256sum、dpkg-deb 和 apt-get。Ubuntu 普通用户可加 `LUMIRA_CLOUD_USERSPACE=1` 使用同一方案；原有 Ubuntu root/免交互 sudo 方案仍使用官方签名 apt 源。pnpm 固定为 10.33.0。npm/pnpm 元数据缓存显式放在工具目录，并复用已有 workspace 的 pnpm store。Maven Wrapper 下载目录和依赖缓存显式放在工具目录，不依赖可写的 `~/.m2`。云端默认使用 [Google 官方 Maven Central 镜像](https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror)，避免共享出口 Central 429；Wrapper 发行包固定 SHA-256。Maven 在 VM 提供 `/etc/ssl/certs/java/cacerts` 时使用现有系统 Java 信任库，保持 TLS 验证；不导入未经信任的证书。可用 `LUMIRA_CLOUD_MAVEN_MIRROR` 选择 `https://repo.maven.apache.org/maven2` 或 `https://repo1.maven.org/maven2`。每次加载 cloud-env 时从当前云端代理环境生成权限 0600 的 Maven settings，避免把临时代理凭据写入源码或固化在快照中。
 
 云端独立 PostgreSQL 18 集群必须使用 5432；端口冲突或配置指向其他数据库时停止并报错，不重置数据库。普通用户集群位于 `.runtime/cloud-postgres`，只监听回环地址；Unix socket 目录权限 0700，TCP 使用 SCRAM 密码认证。应用配置和密钥保存在权限受限的 `.runtime/local.json`。新环境首次启动会自动应用 Flyway 迁移，并在确认没有旧密文时生成开发加密密钥。已有密码及密钥不会替换。
 
@@ -66,7 +66,7 @@ bash scripts/cloud-stop.sh
 
 准备与仓库锁文件一致的运行环境：
 
-- Node.js 24.x；仓库 `engines` 限定为 24.x。
+- Node.js 26.x（要求 `>=26.15.1 <27`）；仓库 `engines` 限定为 `>=26.15.1 <27`。
 - pnpm 10.33.0；版本也固定在根 `package.json` 的 `packageManager`。
 - Python 3，仓库的 module-boundary、数据库 smoke 与相关工具脚本通过 `python3` 运行。
 - JDK 25，并在当前 shell 中设置 `JAVA_HOME`。
@@ -152,7 +152,7 @@ QA 库第一次启动时必须保持 `public` schema 为空：先用指向该库
 
 `pnpm test:browser` 包含历史脚本和共享 guard 脚本，整组运行时必须确保服务配置与 smoke 配置指向同一个专用 QA 数据库；不要只设置 smoke 配置而让正在运行的服务继续连接 `lumira_next`。新机器尚未准备这种 QA 环境时，可完成核心构建、`pnpm test`、Java worker 测试、`db:schema-smoke` 和手动 UI 流程，但应跳过这些 guarded smoke，而不是改用开发库。
 
-`scripts/start.mjs` 使用当前 Node 24 与 `JAVA_HOME`，要求 `backend/target/` 中恰有一个后端 JAR；它启动默认的 8090 后端、8010 前端和隔离的 Office worker。已有 pin 时，它按 canonical 固定端口和制品运行，并在启动前后校验数据库/插件清单；开发预览要等 `/umi.js` 与 `/umi.css` 返回 HTTP 200。启动成功后，必须在 WSL 中运行 `node scripts/status.mjs`，确认 pin、运行环境、插件清单和 HTTP readiness 均通过。开发预览完成首轮编译后，再确认 `http://127.0.0.1:8010/__umi/api/bundle-status` 报告 `done: true`。最后通过浏览器登录并执行下面的手动流程；构建、HTTP 健康和浏览器验收是不同检查，不以其中一项代替其他项。
+`scripts/start.mjs` 使用当前 Node 26 与 `JAVA_HOME`，要求 `backend/target/` 中恰有一个后端 JAR；它启动默认的 8090 后端、8010 前端和隔离的 Office worker。已有 pin 时，它按 canonical 固定端口和制品运行，并在启动前后校验数据库/插件清单；开发预览要等 `/umi.js` 与 `/umi.css` 返回 HTTP 200。启动成功后，必须在 WSL 中运行 `node scripts/status.mjs`，确认 pin、运行环境、插件清单和 HTTP readiness 均通过。开发预览完成首轮编译后，再确认 `http://127.0.0.1:8010/__umi/api/bundle-status` 报告 `done: true`。最后通过浏览器登录并执行下面的手动流程；构建、HTTP 健康和浏览器验收是不同检查，不以其中一项代替其他项。
 
 保存临时测试结果到 `.runtime/github-handoff/source-review/`，不要把截图、日志或机器配置放到 `docs/` 或源码根目录。停止本地服务使用：
 

@@ -92,10 +92,10 @@ if [[ -x $tools/build-tools/usr/bin/m4 ]]; then
 fi
 if ! command -v node >/dev/null || [[ $(node -p 'process.versions.node.split(".")[0]') != 24 ]]; then
   node_arch=$arch; [[ $arch != aarch64 ]] || node_arch=arm64
-  curl -fsSL --retry 3 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt -o "$work/SHASUMS256.txt"
+  curl -fsSL --retry 3 https://nodejs.org/dist/latest-v26.x/SHASUMS256.txt -o "$work/SHASUMS256.txt"
   archive=$(awk -v arch="$node_arch" '$2 ~ ("^node-v24\\..*-linux-" arch "\\.tar\\.xz$") {print $2}' "$work/SHASUMS256.txt")
   [[ -n $archive && $archive != *$'\n'* ]]
-  curl -fsSL --retry 3 "https://nodejs.org/dist/latest-v24.x/$archive" -o "$work/$archive"
+  curl -fsSL --retry 3 "https://nodejs.org/dist/latest-v26.x/$archive" -o "$work/$archive"
   (cd "$work" && awk -v archive="$archive" '$2 == archive' SHASUMS256.txt | sha256sum -c -)
   mkdir -p "$tools/node"
   tar -xJf "$work/$archive" --strip-components=1 -C "$tools/node"

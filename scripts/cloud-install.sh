@@ -28,10 +28,10 @@ download_dir=$(mktemp -d)
 trap 'rm -rf "$download_dir"' EXIT
 if ! command -v node >/dev/null || [[ $(node -p 'process.versions.node.split(".")[0]') != 24 ]]; then
   case $(uname -m) in x86_64) node_arch=x64 ;; aarch64|arm64) node_arch=arm64 ;; *) exit 1 ;; esac
-  curl -fsSL --retry 3 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt -o "$download_dir/SHASUMS256.txt"
+  curl -fsSL --retry 3 https://nodejs.org/dist/latest-v26.x/SHASUMS256.txt -o "$download_dir/SHASUMS256.txt"
   node_archive=$(awk -v arch="$node_arch" '$2 ~ ("^node-v24\\..*-linux-" arch "\\.tar\\.xz$") {print $2}' "$download_dir/SHASUMS256.txt")
   [[ -n $node_archive && $node_archive != *$'\n'* ]]
-  curl -fsSL --retry 3 "https://nodejs.org/dist/latest-v24.x/$node_archive" -o "$download_dir/$node_archive"
+  curl -fsSL --retry 3 "https://nodejs.org/dist/latest-v26.x/$node_archive" -o "$download_dir/$node_archive"
   (cd "$download_dir" && awk -v archive="$node_archive" '$2 == archive' SHASUMS256.txt | sha256sum -c -)
   as_root install -d /opt/lumira-cloud/node
   as_root tar -xJf "$download_dir/$node_archive" --strip-components=1 -C /opt/lumira-cloud/node

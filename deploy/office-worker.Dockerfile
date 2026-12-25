@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS node-runtime
+FROM node:26-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
 RUN apt-get update \

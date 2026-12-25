@@ -15,7 +15,7 @@ jobs:
           version: 10.33.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ">=26.15.1 <27"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify:dependency-patches
@@ -47,7 +47,7 @@ jobs:
           version: 10.33.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ">=26.15.1 <27"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -172,7 +172,7 @@ jobs:
           version: 10.33.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ">=26.15.1 <27"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: actions/setup-java@v4
@@ -236,7 +236,7 @@ jobs:
           version: 10.33.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ">=26.15.1 <27"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify:dependency-patches

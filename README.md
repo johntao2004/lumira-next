@@ -20,15 +20,14 @@ Umi Max 4.7.20 / Mako / React 19.2.8 / Ant Design 6.6.3 / TypeScript 7.0.2；Jav
 
 Codex 云端开发使用独立 Ubuntu 或 Debian 环境，安装入口为 `LUMIRA_CLOUD_DEV=1 bash scripts/cloud-install.sh`，任务启动入口为 `bash scripts/cloud-start.sh`。完整配置见 [云端开发说明](docs/cloud-development.md)。下列 Homebrew 命令用于本机 macOS。
 
-前置：原生 Node.js 24 LTS、JDK 25、PostgreSQL 18、pnpm 10.33.0，以及运行中的 Docker Engine 和 Docker Compose v2。当前用户必须能访问 Docker daemon。DOC/DOCX/XLS/XLSX 解析只在 Docker Office worker 中执行；Docker 不可用时本地和云端启动均会失败，不会回退到宿主 JVM。macOS 可用 Homebrew 安装系统运行时；Node 24 是 keg-only，需将它放在 PATH 前端：
+前置：原生 Node.js 26.x（要求 `>=26.15.1 <27`，含 CVE-2026-143945 与 CVE-2026-111497 修复）、JDK 25、PostgreSQL 18、pnpm 10.33.0，以及运行中的 Docker Engine 和 Docker Compose v2。当前用户必须能访问 Docker daemon。DOC/DOCX/XLS/XLSX 解析只在 Docker Office worker 中执行；Docker 不可用时本地和云端启动均会失败，不会回退到宿主 JVM。macOS 可用 Homebrew 安装系统运行时：
 
 ```sh
-brew install node@24 openjdk@25 postgresql@18
-export PATH="$(brew --prefix node@24)/bin:$PATH"
+brew install node openjdk@25 postgresql@18
 export JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
 ```
 
-`scripts/start.mjs` 要求当前 Node 主版本为 24，并使用当前系统 Node 与 `JAVA_HOME` 启动服务。它会在 `.runtime/office-worker/` 单独生成权限受限的 worker token，启动内部隔离网络中的 Office worker，并通过固定入口仅向回环地址提供访问；worker 地址和 token 只传给后端进程，不会改写 `.runtime/local.json`。`scripts/stop.mjs` 只停止该本地 Compose 项目。项目不携带 Node/JDK 工具链。
+`scripts/start.mjs` 要求当前 Node 版本满足 `>=26.15.1 <27`，并使用当前系统 Node 与 `JAVA_HOME` 启动服务。它会在 `.runtime/office-worker/` 单独生成权限受限的 worker token，启动内部隔离网络中的 Office worker，并通过固定入口仅向回环地址提供访问；worker 地址和 token 只传给后端进程，不会改写 `.runtime/local.json`。`scripts/stop.mjs` 只停止该本地 Compose 项目。项目不携带 Node/JDK 工具链。
 
 ```sh
 pnpm install

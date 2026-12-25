@@ -68,9 +68,9 @@ const javaHome = process.env.LUMIRA_JAVA_HOME ?? process.env.JAVA_HOME;
 if (!javaHome) throw new Error("Set JAVA_HOME to the system JDK before starting Lumira.");
 const java = path.join(javaHome, "bin/java");
 const node = process.execPath;
-const nodeMajor = Number(process.versions.node.split(".")[0]);
-if (nodeMajor !== 24)
-  throw new Error(`Lumira requires the native Node.js 24.x installation; received ${process.versions.node}.`);
+const [nodeMajor, nodeMinor, nodePatch] = process.versions.node.split(".").map(Number);
+if (nodeMajor !== 26 || nodeMinor < 15 || (nodeMinor === 15 && nodePatch < 1))
+  throw new Error(`Lumira requires native Node.js >=26.15.1 <27 (patched for CVE-2026-143945); received ${process.versions.node}.`);
 let backendJar;
 if (localRuntime.pin?.artifact) {
   backendJar = resolveWorkspaceFile(root, localRuntime.pin.artifact.path, "backend JAR");
