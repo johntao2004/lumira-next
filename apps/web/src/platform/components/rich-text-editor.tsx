@@ -42,7 +42,13 @@ const allowedTags = new Set([
 
 /** Keep the browser editor and preview at the same safe HTML boundary. */
 export function sanitizeRichText(source: string): string {
-  if (typeof DOMParser === "undefined") return source.replace(/<script[\s\S]*?<\/script>/gi, "");
+  if (typeof DOMParser === "undefined") {
+    return source
+      .replace(/<(script|style|iframe|object|embed|svg|math)\b[\s\S]*?<\/\1>/gi, "")
+      .replace(/<(script|style|iframe|object|embed|svg|math)\b[^>]*\/?>/gi, "")
+      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\s+(?:href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, "");
+  }
   const document = new DOMParser().parseFromString(source, "text/html");
   document.body.querySelectorAll("*").forEach((element) => {
     if (!allowedTags.has(element.tagName)) {

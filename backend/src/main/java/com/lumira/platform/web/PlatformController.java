@@ -7,7 +7,6 @@ import com.lumira.platform.identity.api.AuthenticationSession;
 import com.lumira.platform.identity.api.EffectiveAuthenticationPolicyPort;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
@@ -15,19 +14,19 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @com.lumira.platform.modules.ModuleEndpoint("platform")
 public class PlatformController {
-    private final JdbcClient jdbc;
+    private final PlatformSessionIdentityQuery identityQuery;
     private final com.lumira.platform.modules.ModuleCapabilityPort modules;
     private final EffectiveAuthenticationPolicyPort authenticationPolicies;
     private final AccountOwnerPort owners;
     private final AuthorizationRevisionPort authorizationRevisions;
 
     public PlatformController(
-            JdbcClient jdbc,
+            PlatformSessionIdentityQuery identityQuery,
             com.lumira.platform.modules.ModuleCapabilityPort modules,
             EffectiveAuthenticationPolicyPort authenticationPolicies,
             AccountOwnerPort owners,
             AuthorizationRevisionPort authorizationRevisions) {
-        this.jdbc = jdbc;
+        this.identityQuery = identityQuery;
         this.modules = modules;
         this.authenticationPolicies = authenticationPolicies;
         this.owners = owners;
@@ -42,11 +41,8 @@ public class PlatformController {
     @GetMapping("/api/auth/me")
     public Map<String, Object> me(Authentication auth, HttpServletRequest request) {
         String displayName =
-                jdbc.sql(
-                                "SELECT display_name FROM platform_user WHERE username=:username AND enabled=true")
-                        .param("username", auth.getName())
-                        .query(String.class)
-                        .optional()
+                identityQuery
+                        .findEnabledDisplayName(auth.getName())
                         .orElseThrow(
                                 () ->
                                         new org.springframework.web.server.ResponseStatusException(
@@ -103,11 +99,7 @@ public class PlatformController {
         var globalAuthorities =
                 com.lumira.platform.modules.ActivePermissionCatalog.retain(
                                 requestAuthorization == null
-                                        ? jdbc.sql(
-                                                        "SELECT a.authority FROM platform_global_authority a JOIN platform_user u ON u.id=a.user_id WHERE u.username=:username AND u.enabled ORDER BY a.authority")
-                                                .param("username", auth.getName())
-                                                .query(String.class)
-                                                .list()
+                                        ? identityQuery.findEnabledGlobalAuthorities(auth.getName())
                                         : requestAuthorization.effectiveGlobalAuthorities())
                         .stream()
                         .sorted()

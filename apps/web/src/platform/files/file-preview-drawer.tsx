@@ -9,7 +9,7 @@ import type { MessageKey } from "@/platform/i18n/messages";
 import { usePreferences } from "@/platform/providers";
 import { PlatformDrawer } from "@/platform/components/platform-drawer";
 import { currentSessionRevision, subscribeSessionBoundary } from "@/platform/auth/session-lifecycle";
-import { FilePreviewMarkdown } from "./file-preview-markdown";
+import { MarkdownContent } from "@/platform/components/markdown-content";
 import { FilePreviewPdf } from "./file-preview-pdf";
 import "./file-preview-drawer.css";
 
@@ -112,7 +112,7 @@ export function FilePreviewDrawer({ file, endpoint = "/account/files", canReadOr
         {preview?.truncated && <Alert type="info" showIcon title={t("filePreviewTruncated")} style={{ marginBlockEnd: 12 }} />}
         {preview && (preview.imageDataUrl
           ? <div className="file-preview-image"><Image src={preview.imageDataUrl} alt={file?.originalName} /></div>
-          : markdown ? <FilePreviewMarkdown>{preview.text}</FilePreviewMarkdown>
+          : markdown ? <MarkdownContent allowImages={false} className="file-preview-markdown">{preview.text}</MarkdownContent>
             : <pre className="file-preview-text">{preview.text}</pre>)}
       </div>
     </Spin>

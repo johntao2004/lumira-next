@@ -414,14 +414,30 @@ public class LocalizationService {
         var language = requireLocale(input.locale());
         boolean allowOverwrite = Boolean.TRUE.equals(input.overwriteExisting());
         var seen = new LinkedHashSet<String>();
-        int saved = 0;
-        int skipped = 0;
+        var validated = new ArrayList<OverrideEntry>(input.entries().size());
         for (var candidate : input.entries()) {
             if (candidate == null || !seen.add(candidate.messageKey()))
                 fail(HttpStatus.BAD_REQUEST, "invalidLocalization");
-            String key = validKey(candidate.messageKey());
-            String value = validCopy(candidate.value());
-            var row = repository.findByKey(key).orElse(null);
+            validated.add(
+                    new OverrideEntry(
+                            validKey(candidate.messageKey()),
+                            validCopy(candidate.value()),
+                            candidate.version()));
+        }
+        Map<String, LocalizationRepository.Entry> existingByKey =
+                validated.size() > 1
+                        ? repository.findByKeys(
+                                validated.stream().map(OverrideEntry::messageKey).toList())
+                        : Map.of();
+        int saved = 0;
+        int skipped = 0;
+        for (var candidate : validated) {
+            String key = candidate.messageKey();
+            String value = candidate.value();
+            var row =
+                    validated.size() > 1
+                            ? existingByKey.get(key)
+                            : repository.findByKey(key).orElse(null);
             if (!builtins.hasKey(key) && row == null)
                 fail(HttpStatus.BAD_REQUEST, "invalidLocalization");
             if (row != null
@@ -649,19 +665,35 @@ public class LocalizationService {
                 invalid++;
             }
         }
-        for (Values values : unique.values()) {
-            try {
-                if (repository.insertIfAbsent(
-                                UUID.randomUUID(),
-                                values.messageKey(),
-                                values.namespace(),
-                                values.defaultMessage(),
-                                values.translations(),
-                                actor)
-                        == 1) imported++;
-                else duplicated++;
-            } catch (RuntimeException duplicate) {
-                duplicated++;
+        if (unique.size() > 1) {
+            var batch =
+                    unique.values().stream()
+                            .map(
+                                    values ->
+                                            new LocalizationRepository.BatchInsertRow(
+                                                    UUID.randomUUID(),
+                                                    values.messageKey(),
+                                                    values.namespace(),
+                                                    values.defaultMessage(),
+                                                    values.translations()))
+                            .toList();
+            imported = repository.batchInsertIfAbsent(batch, actor);
+            duplicated += Math.max(0, batch.size() - imported);
+        } else {
+            for (Values values : unique.values()) {
+                try {
+                    if (repository.insertIfAbsent(
+                                    UUID.randomUUID(),
+                                    values.messageKey(),
+                                    values.namespace(),
+                                    values.defaultMessage(),
+                                    values.translations(),
+                                    actor)
+                            == 1) imported++;
+                    else duplicated++;
+                } catch (RuntimeException duplicate) {
+                    duplicated++;
+                }
             }
         }
         if (imported > 0) {

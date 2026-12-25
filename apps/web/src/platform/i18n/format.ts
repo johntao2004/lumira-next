@@ -29,6 +29,27 @@ export function formatDateTime(
   return Number.isNaN(date.valueOf()) ? "—" : formatter(locale, options).format(date);
 }
 
+/** Shared compact timestamp formatting with seconds for operational tables and monitors. */
+export function formatShortDateTime(
+  value: string | number | Date | null | undefined,
+  locale: string,
+): string {
+  return formatDateTime(value, locale, { dateStyle: "short", timeStyle: "medium" });
+}
+
+/** Shared human-readable byte size formatting for monitoring and diagnostics. */
+export function formatBytes(bytes: number | null | undefined, locale: string): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`;
+}
+
 /** Format quota values with the shared binary units and existing display precision. */
 export function formatQuotaBytes(bytes: number, locale: string): string {
   const unit = bytes >= 1024 ** 3 ? 3 : bytes >= 1024 ** 2 ? 2 : bytes >= 1024 ? 1 : 0;

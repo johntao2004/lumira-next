@@ -80,7 +80,12 @@ class PlatformControllerAuthenticationContextTest {
                     UsernamePasswordAuthenticationToken.authenticated("alice", null, List.of());
 
             var result =
-                    new PlatformController(jdbc, modules, policies, owners, authorizationRevisions)
+                    new PlatformController(
+                                    new PlatformSessionIdentityQuery(jdbc),
+                                    modules,
+                                    policies,
+                                    owners,
+                                    authorizationRevisions)
                             .me(authentication, request);
 
             assertEquals(

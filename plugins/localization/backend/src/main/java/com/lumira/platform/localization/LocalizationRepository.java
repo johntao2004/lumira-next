@@ -173,6 +173,19 @@ public class LocalizationRepository {
                 .optional();
     }
 
+    /** Batch-loads existing entries by key to eliminate N+1 queries during bulk override saves. */
+    public Map<String, Entry> findByKeys(java.util.Collection<String> messageKeys) {
+        if (messageKeys == null || messageKeys.isEmpty()) return Map.of();
+        var rows =
+                jdbc.sql(SELECT + " WHERE message_key IN (:keys) AND deleted=false")
+                        .param("keys", messageKeys)
+                        .query((rs, n) -> row(rs))
+                        .list();
+        var byKey = new LinkedHashMap<String, Entry>(rows.size());
+        for (var entry : rows) byKey.putIfAbsent(entry.messageKey(), entry);
+        return byKey;
+    }
+
     public boolean exists(String messageKey, UUID exceptId) {
         var query =
                 jdbc.sql(
@@ -304,6 +317,62 @@ public class LocalizationRepository {
                 .param("version", version)
                 .param("actor", actor)
                 .update();
+    }
+
+    public record BatchInsertRow(
+            UUID id,
+            String messageKey,
+            String namespace,
+            String defaultMessage,
+            Map<String, String> translations) {}
+
+    /**
+     * Bulk-inserts localization entries in chunks of 500 via PostgreSQL unnest, eliminating
+     * per-row round-trips on large imports while preserving ON CONFLICT DO NOTHING semantics.
+     */
+    public int batchInsertIfAbsent(List<BatchInsertRow> rows, String actor) {
+        if (rows == null || rows.isEmpty()) return 0;
+        int inserted = 0;
+        final int chunkSize = 500;
+        for (int start = 0; start < rows.size(); start += chunkSize) {
+            var chunk = rows.subList(start, Math.min(start + chunkSize, rows.size()));
+            int size = chunk.size();
+            UUID[] ids = new UUID[size];
+            String[] keys = new String[size];
+            String[] namespaces = new String[size];
+            String[] defaults = new String[size];
+            String[] translations = new String[size];
+            for (int i = 0; i < size; i++) {
+                var item = chunk.get(i);
+                ids[i] = item.id();
+                keys[i] = item.messageKey();
+                namespaces[i] = item.namespace();
+                defaults[i] = item.defaultMessage();
+                translations[i] = json(mapper, item.translations());
+            }
+            inserted +=
+                    jdbc.sql(
+                                    """
+                INSERT INTO platform_localization_entry(id,message_key,namespace,default_message,translations,enabled,created_by,updated_by)
+                SELECT u.id,u.message_key,u.namespace,u.default_message,CAST(u.translations AS jsonb),true,:actor,:actor
+                FROM unnest(
+                    CAST(:ids AS uuid[]),
+                    CAST(:keys AS text[]),
+                    CAST(:namespaces AS text[]),
+                    CAST(:defaults AS text[]),
+                    CAST(:translations AS text[])
+                ) AS u(id,message_key,namespace,default_message,translations)
+                ON CONFLICT DO NOTHING
+                """)
+                            .param("ids", ids)
+                            .param("keys", keys)
+                            .param("namespaces", namespaces)
+                            .param("defaults", defaults)
+                            .param("translations", translations)
+                            .param("actor", actor)
+                            .update();
+        }
+        return inserted;
     }
 
     /** The partial unique index remains the final fence for concurrent imports. */

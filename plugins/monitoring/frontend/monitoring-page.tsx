@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/platform/api/client";
 import { AsyncButton } from "@/platform/components/async-button";
 import { QueryFailure } from "@/platform/components/query-failure";
-import { formatDateTime } from "@/platform/i18n/format";
+import { formatBytes, formatShortDateTime } from "@/platform/i18n/format";
 import type { MessageKey } from "@/platform/i18n/messages";
 import { usePreferences } from "@/platform/providers";
 import { getMonitoringRefetchInterval, REALTIME_POLL_MS } from "./monitoring-refresh-interval";
@@ -150,17 +150,6 @@ function percent(value: number | null): number | null {
   return value === null || !Number.isFinite(value) ? null : Math.max(0, Math.min(100, Math.round(value * 100)));
 }
 
-function formatBytes(bytes: number | null, locale: string): string {
-  if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`;
-}
 
 function formatUptime(milliseconds: number): string {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
@@ -279,14 +268,14 @@ export function MonitoringPage({ canTraceEvents = false }: { canTraceEvents?: bo
   const databaseNeedsAttention = (data?.database.waitingConnections ?? 0) > 0
     || (data?.database.maxConnections !== null && data?.database.maxConnections !== undefined
       && data.database.activeConnections !== null && data.database.activeConnections >= data.database.maxConnections);
-  const formatTime = (value: string) => formatDateTime(value, locale, { dateStyle: "short", timeStyle: "medium" });
+  const formatTime = (value: string) => formatShortDateTime(value, locale);
 
   return <><div className="monitoring-page">
     {query.error && <QueryFailure title={t("unavailable")} pending={query.isFetching} onRetry={() => void query.refetch()} />}
     <div className="monitoring-toolbar">
       <Space wrap size={[12, 8]}>
         {query.dataUpdatedAt > 0 && <Typography.Text type="secondary">
-          {t("monitoringLastUpdated" as MessageKey, { time: formatDateTime(query.dataUpdatedAt, locale, { dateStyle: "short", timeStyle: "medium" }) })}
+          {t("monitoringLastUpdated" as MessageKey, { time: formatShortDateTime(query.dataUpdatedAt, locale) })}
         </Typography.Text>}
         <Space size={8}>
           <Typography.Text>{t("monitoringRefreshFrequency" as MessageKey)}</Typography.Text>
