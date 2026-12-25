@@ -25,9 +25,10 @@ WORKDIR /app
 # The Ubuntu 26.04 base includes Canonical Pebble, which this JVM service does not use.
 RUN rm -f /usr/bin/pebble
 RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
-    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends fontconfig fonts-wqy-zenhei \
-    && fc-cache -f \
+    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends fontconfig \
     && rm -rf /var/lib/apt/lists/*
+COPY deploy/fonts/NotoSansCJKsc-Regular.otf /usr/local/share/fonts/lumira/NotoSansCJKsc-Regular.otf
+RUN fc-cache -f
 COPY --from=build /workspace/backend/target/platform-server-0.1.0-SNAPSHOT.jar app.jar
 # Plugin bundles are part of the immutable release image; only extracted runtime state is writable.
 COPY --from=build /workspace/backend/target/plugin-runtime/bundle /app/plugins

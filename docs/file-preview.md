@@ -18,7 +18,7 @@ Office worker 使用 Tini 作为 PID 1，回收 LibreOffice 启动后遗留的 G
 
 `scripts/office-worker-reaping-smoke.py` 对专用 QA worker 连续执行真实 DOCX → PDF 转换，逐次检查僵尸进程与 PID 预算。它要求 `LUMIRA_OFFICE_REAPING_CONFIG` 指向权限 0600 的显式配置，包含 `container`、`ingress`、`owner`、`hostPort`、`token`；容器必须带匹配的 `com.lumira.qa.owner` 标签，启用测试模式且仅向回环地址发布端口。配置和测试输出留在 `.runtime`。
 
-Office worker 镜像安装 `fonts-wqy-zenhei`，供兼容 JSON 预览渲染未嵌入的 Adobe-GB1 中文 CID 字体。PDF 内已嵌入的字体优先使用。文件中心 PDF.js 使用浏览器 FontFace 和操作系统字体替代未嵌入的 CID 字体，CMap 等数据来自本地 PDF.js 资源。
+Office worker 与后端镜像直接内置 Adobe/Google 开源简体中文字体 `deploy/fonts/NotoSansCJKsc-Regular.otf`（思源黑体 / Noto Sans CJK SC Regular，SIL OFL 1.1），在构建阶段通过 `fontconfig` 注册，不再通过 `apt-get` 拉取 `fonts-noto-cjk` / `fonts-wqy-zenhei`，供兼容 JSON 预览与 LibreOffice 渲染未嵌入的 Adobe-GB1 中文 CID 字体。PDF 内已嵌入的字体优先使用。文件中心 PDF.js 使用浏览器 FontFace 和操作系统字体替代未嵌入的 CID 字体，CMap 等数据来自本地 PDF.js 资源。
 
 JSON 预览响应包含 `text`、`truncated`、`imageDataUrl`、`page`、`pageCount`。纯文本的 `imageDataUrl` 为 null；图片和兼容接口中的 PDF 页面 `imageDataUrl` 只包含重新编码的 `data:image/png;base64,...`。PDF 页码从 1 开始，每次只渲染请求的一页。文件中心 PDF.js 查看器直接加载原文，不经过这个分页 JSON 响应。
 

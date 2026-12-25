@@ -18,9 +18,10 @@ WORKDIR /app
 RUN rm -f /usr/bin/pebble \
     && apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-       libreoffice-writer libreoffice-calc fonts-noto-cjk fonts-wqy-zenhei fontconfig tini \
-    && fc-cache -f \
+       libreoffice-writer libreoffice-calc fontconfig tini \
     && rm -rf /var/lib/apt/lists/*
+COPY deploy/fonts/NotoSansCJKsc-Regular.otf /usr/local/share/fonts/lumira/NotoSansCJKsc-Regular.otf
+RUN fc-cache -f
 COPY --from=build /workspace/backend/target/platform-server-0.1.0-SNAPSHOT.jar /app/app.jar
 RUN mkdir -p /tmp/lumira-office && chown -R 10001:10001 /tmp/lumira-office
 USER 10001:10001
