@@ -89,6 +89,12 @@ class ApiDocsRuntimeMappingTest {
                 .andExpect(jsonPath("$.openapi").value("3.1.0"))
                 .andExpect(jsonPath("$.servers[0].url").value("/"))
                 .andExpect(
+                        jsonPath("$.paths['/api/platform/docs-probe'].get.operationId")
+                                .value("getPlatformDocsProbe"))
+                .andExpect(
+                        jsonPath("$.paths['/api/platform/docs-probe'].post.operationId")
+                                .value("createPlatformDocsProbe"))
+                .andExpect(
                         jsonPath("$.paths['/api/platform/docs-probe'].get.parameters[0].name")
                                 .value("pageSize"))
                 .andExpect(

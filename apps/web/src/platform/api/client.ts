@@ -188,16 +188,23 @@ export class ApiError extends Error {
   status: number;
   issues: {row:number;field:string;reason:string}[];
   retryAfterSeconds: number | null;
+  type?: string;
+  code?: string;
+  traceId?: string;
   constructor(
     status: number,
     message: string,
     issues: {row:number;field:string;reason:string}[] = [],
     retryAfterSeconds: number | null = null,
+    meta?: { type?: string; code?: string; traceId?: string },
   ) {
     super(message);
     this.status = status;
     this.issues = issues;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.type = meta?.type;
+    this.code = meta?.code;
+    this.traceId = meta?.traceId;
   }
 }
 type SuccessResponseDecoder<T> = (response: Response) => Promise<T> | T;
@@ -267,10 +274,22 @@ export async function api<T>(
     // through the shared message catalog instead of leaking one language from
     // the low-level client.
     let message = "unavailable";
+    let problemType: string | undefined;
+    let problemCode: string | undefined;
+    let traceId = response.headers.get("X-Request-Id") ?? undefined;
     try {
       const body = await response.json();
       assertActiveSessionEpoch(startingSessionRevision, sessionBound, requestSignal);
       message = body.detail ?? body.message ?? message;
+      if (typeof body.type === "string" && body.type.length > 0 && body.type !== "about:blank") {
+        problemType = body.type;
+      }
+      if (typeof body.code === "string" && body.code.length > 0) {
+        problemCode = body.code;
+      }
+      if (typeof body.traceId === "string" && body.traceId.length > 0) {
+        traceId = body.traceId;
+      }
       if(Array.isArray(body.issues))issues=body.issues.slice(0,100).filter((item:unknown):item is {row:number;field:string;reason:string}=>{
         if(!item||typeof item!=="object")return false;
         const value=item as Record<string,unknown>;
@@ -307,7 +326,7 @@ export async function api<T>(
         ? Math.max(0, Math.ceil(Number(retryAfter)))
         : Math.max(0, Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000))
       : null;
-    throw new ApiError(response.status, message, issues, Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : null);
+    throw new ApiError(response.status, message, issues, Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : null, { type: problemType, code: problemCode, traceId });
   }
   if (response.status === 204) {
     if (route === "/account/role-preview" && init.method?.toUpperCase() === "DELETE") {

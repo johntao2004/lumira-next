@@ -148,11 +148,14 @@ public class ApiDocsConfiguration {
                 return;
             }
             PluginAuthorizationPort pluginAuthorization = pluginAuthorizations.getIfAvailable();
+            Set<String> usedOperationIds = new java.util.HashSet<>();
             for (Map.Entry<String, PathItem> pathEntry : openAPI.getPaths().entrySet()) {
                 for (Map.Entry<PathItem.HttpMethod, io.swagger.v3.oas.models.Operation>
                         operationEntry : pathEntry.getValue().readOperationsMap().entrySet()) {
                     var operation = operationEntry.getValue();
                     var method = HttpMethod.valueOf(operationEntry.getKey().name());
+                    assignCanonicalOperationId(
+                            operation, method, pathEntry.getKey(), usedOperationIds);
                     if (PUBLIC_ROUTES.contains(new Route(method, pathEntry.getKey()))) {
                         operation.setSecurity(
                                 STATE_CHANGING_METHODS.contains(method)
@@ -172,6 +175,52 @@ public class ApiDocsConfiguration {
                 }
             }
         };
+    }
+
+    /**
+     * Generates deterministic, collision-free camelCase operationIds from HTTP method and path so
+     * OpenAPI SDK generators (e.g. @hey-api/openapi-ts) never suffer from Springdoc's numeric
+     * method-name suffixes (list_1, create_2).
+     */
+    static String canonicalOperationId(HttpMethod method, String path) {
+        String verb =
+                switch (method.name()) {
+                    case "GET" -> "get";
+                    case "POST" -> "create";
+                    case "PUT" -> "update";
+                    case "PATCH" -> "patch";
+                    case "DELETE" -> "delete";
+                    case "HEAD" -> "head";
+                    default -> method.name().toLowerCase(java.util.Locale.ROOT);
+                };
+        String trimmed = path.startsWith("/api/") ? path.substring(5) : path;
+        StringBuilder sb = new StringBuilder(verb);
+        for (String rawSegment : trimmed.split("/")) {
+            if (rawSegment.isEmpty()) continue;
+            boolean pathVar = rawSegment.startsWith("{") && rawSegment.endsWith("}");
+            String segment = pathVar ? rawSegment.substring(1, rawSegment.length() - 1) : rawSegment;
+            if (pathVar) sb.append("By");
+            for (String token : segment.split("[^A-Za-z0-9]+")) {
+                if (token.isEmpty()) continue;
+                sb.append(Character.toUpperCase(token.charAt(0)));
+                if (token.length() > 1) sb.append(token.substring(1));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void assignCanonicalOperationId(
+            io.swagger.v3.oas.models.Operation operation,
+            HttpMethod method,
+            String path,
+            Set<String> usedOperationIds) {
+        String base = canonicalOperationId(method, path);
+        String candidate = base;
+        int suffix = 2;
+        while (!usedOperationIds.add(candidate)) {
+            candidate = base + suffix++;
+        }
+        operation.setOperationId(candidate);
     }
 
     private boolean isPublicPluginRoute(
