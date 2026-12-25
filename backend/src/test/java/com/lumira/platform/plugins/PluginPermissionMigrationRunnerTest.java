@@ -55,7 +55,7 @@ class PluginPermissionMigrationRunnerTest {
                 PluginInitializationMigrationRunner.supports(pluginRoot.resolve("mfa/migrations")));
         assertFalse(
                 PluginPermissionMigrationRunner.requiresV51(
-                        "diffuse-avatar", pluginRoot.resolve("diffuse-avatar/migrations")));
+                        "navigation-console", pluginRoot.resolve("navigation-console/migrations")));
     }
 
     private static Path findRepositoryRoot() {

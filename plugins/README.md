@@ -1,6 +1,6 @@
 # Lumira 插件
 
-这是平台独立插件的源码与发布目录。`feedback`、`localization`、`sensitive-words`、`mfa`、`diffuse-avatar` 分别提供工单反馈、运行时本地化、敏感词策略、TOTP 二次认证和弥散渐变头像。`payment-core` 提供扫码支付配置、订单和退款状态机；`wechat-pay` 与 `alipay-pay` 是可独立启停的渠道适配器；`sdk` 为共享开发契约。支付安装、安全和接入边界见 [支付插件说明](../docs/payments.md)。
+这是平台独立插件的源码与发布目录。`feedback`、`localization`、`sensitive-words`、`mfa` 分别提供工单反馈、运行时本地化、敏感词策略与 TOTP 二次认证。`payment-core` 提供扫码支付配置、订单和退款状态机；`wechat-pay` 与 `alipay-pay` 是可独立启停的渠道适配器；`sdk` 为共享开发契约。支付安装、安全和接入边界见 [支付插件说明](../docs/payments.md)。
 
 ## 构建与安装
 

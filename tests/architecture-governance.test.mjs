@@ -49,18 +49,16 @@ function extractAnnotationPaths(rawArgs) {
   return paths.length > 0 ? paths : [''];
 }
 
-test('all plugins are uniquely classified in plugins/module-tiers.json and core modules are bootstrapped', () => {
+test('all plugins are uniquely classified in plugins/module-tiers.json and bootstrap.json matches platformCore exactly', () => {
   const tiers = JSON.parse(readFileSync(path.join(PLUGINS_DIR, 'module-tiers.json'), 'utf8'));
-  const bootstrap = new Set(JSON.parse(readFileSync(path.join(PLUGINS_DIR, 'bootstrap.json'), 'utf8')));
+  const bootstrap = JSON.parse(readFileSync(path.join(PLUGINS_DIR, 'bootstrap.json'), 'utf8'));
   const core = tiers.platformCore;
   const optional = tiers.optionalExtensions;
   const combined = [...core, ...optional];
 
   assert.equal(new Set(combined).size, combined.length, 'module-tiers.json must not duplicate plugin IDs');
   assert.deepEqual([...combined].sort(), listPluginIds(), 'every plugin must be classified in module-tiers.json');
-  for (const id of core) {
-    assert.ok(bootstrap.has(id), `platformCore module ${id} must be listed in plugins/bootstrap.json`);
-  }
+  assert.deepEqual([...bootstrap].sort(), [...core].sort(), 'plugins/bootstrap.json must boot only platformCore modules');
 });
 
 test('production manifests enforce fixed module graph', () => {

@@ -340,27 +340,16 @@ test('snapshot parsing rejects missing identity, duplicate plugin keys, and inva
   assert.throws(() => parseLocalPluginInventorySnapshot(JSON.stringify(unknownState)), /incomplete plugin record/);
 });
 
-test('manifest comparison mirrors PluginManifest defaults for live diffuse-avatar and feedback packages', () => {
-  for (const id of ['diffuse-avatar', 'feedback']) {
-    const disk = JSON.parse(readFileSync(new URL(`../plugins/${id}/plugin.json`, import.meta.url), 'utf8'));
-    const persisted = structuredClone(disk);
-    if (id === 'diffuse-avatar') {
-      persisted.permissionGroups = [];
-      persisted.dataSets = [];
-    } else {
-      persisted.permissionGroups = disk.permissionGroups.map(group => ({
-        ...group,
-        permissions: group.permissions.map(permission => ({ ...permission, requires: [] })),
-      }));
-      persisted.dataSets = disk.dataSets.filter(set => !(set.table === 'platform_account_draft'
-        && set.column === 'draft_key' && set.value === 'feedback.create'));
-    }
-    assert.deepEqual(normalizePersistedPluginManifest(disk), normalizePersistedPluginManifest(persisted), id);
-  }
-  const disk = JSON.parse(readFileSync(new URL('../plugins/diffuse-avatar/plugin.json', import.meta.url), 'utf8'));
-  const normalized = normalizePersistedPluginManifest(disk);
-  assert.deepEqual(normalized.permissionGroups, []);
-  assert.deepEqual(normalized.dataSets, []);
+test('manifest comparison mirrors PluginManifest defaults for live feedback package', () => {
+  const disk = JSON.parse(readFileSync(new URL('../plugins/feedback/plugin.json', import.meta.url), 'utf8'));
+  const persisted = structuredClone(disk);
+  persisted.permissionGroups = disk.permissionGroups.map(group => ({
+    ...group,
+    permissions: group.permissions.map(permission => ({ ...permission, requires: [] })),
+  }));
+  persisted.dataSets = disk.dataSets.filter(set => !(set.table === 'platform_account_draft'
+    && set.column === 'draft_key' && set.value === 'feedback.create'));
+  assert.deepEqual(normalizePersistedPluginManifest(disk), normalizePersistedPluginManifest(persisted), 'feedback');
 });
 
 test('database configuration requires a loopback Lumira database and separates credentials', t => {

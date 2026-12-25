@@ -244,8 +244,7 @@ class PluginPageReadManifestTest {
                                     "mfa",
                                     "payment-core",
                                     "wechat-pay",
-                                    "alipay-pay",
-                                    "diffuse-avatar")));
+                                    "alipay-pay")));
         }
     }
 
