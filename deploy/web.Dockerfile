@@ -1,10 +1,10 @@
 FROM node:26.15.1-bookworm-slim AS build
 WORKDIR /workspace
-RUN npm install -g pnpm@10.33.0
+RUN npm install -g pnpm@10.33.0 --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=15000
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY patches/ patches/
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=15000
 COPY apps/web apps/web
 COPY plugins/ plugins/
 RUN ln -s ../apps/web/node_modules plugins/node_modules

@@ -5,15 +5,15 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
 COPY --from=node-runtime /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 python3 unzip zip \
+RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
+    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends libatomic1 libstdc++6 python3 unzip zip \
     && rm -rf /var/lib/apt/lists/*
-RUN npm install -g pnpm@10.33.0
+RUN npm install -g pnpm@10.33.0 --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=15000
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY patches/ patches/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=15000
 COPY . .
 RUN --mount=type=cache,target=/root/.m2/repository \
     ./backend/mvnw -f pom.xml -pl backend -am -B -DskipTests package
@@ -24,8 +24,8 @@ FROM eclipse-temurin:25-jre
 WORKDIR /app
 # The Ubuntu 26.04 base includes Canonical Pebble, which this JVM service does not use.
 RUN rm -f /usr/bin/pebble
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends fontconfig fonts-wqy-zenhei \
+RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
+    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends fontconfig fonts-wqy-zenhei \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /workspace/backend/target/platform-server-0.1.0-SNAPSHOT.jar app.jar
