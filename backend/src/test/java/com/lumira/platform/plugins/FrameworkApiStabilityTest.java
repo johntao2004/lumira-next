@@ -59,7 +59,8 @@ class FrameworkApiStabilityTest {
                 String.class, PaymentGatewayPort.class.getMethod("callbackPath").getReturnType());
         assertTrue(PaymentCoreAdminPort.class.isInterface());
         assertEquals(
-                String.class, PaymentCoreAdminPort.class.getMethod("ownerPluginId").getReturnType());
+                String.class,
+                PaymentCoreAdminPort.class.getMethod("ownerPluginId").getReturnType());
     }
 
     private record Contract(String fqn, Class<?> type) {}

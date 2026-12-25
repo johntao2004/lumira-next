@@ -117,10 +117,7 @@ public final class InMemoryIdempotencyStore implements IdempotencyStore {
         }
 
         static Entry completed(
-                String fingerprint,
-                CachedResponse response,
-                Instant createdAt,
-                Instant expiresAt) {
+                String fingerprint, CachedResponse response, Instant createdAt, Instant expiresAt) {
             return new Entry(fingerprint, response, createdAt, expiresAt);
         }
     }

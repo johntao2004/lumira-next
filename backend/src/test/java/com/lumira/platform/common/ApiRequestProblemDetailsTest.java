@@ -29,7 +29,8 @@ class ApiRequestProblemDetailsTest {
         try {
             mvc.perform(delete("/api/platform/dictionaries/00000000-0000-0000-0000-000000000001"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.status").value(400))
                     .andExpect(jsonPath("$.detail").value("invalidRequest"))
                     .andExpect(
@@ -55,7 +56,8 @@ class ApiRequestProblemDetailsTest {
                 .andExpect(jsonPath("$.detail").value("invalidRequest"))
                 .andExpect(
                         jsonPath("$.type")
-                                .value("https://errors.lumira.local/problems/unsupported-media-type"))
+                                .value(
+                                        "https://errors.lumira.local/problems/unsupported-media-type"))
                 .andExpect(jsonPath("$.code").value("A0415"));
         verifyNoInteractions(service);
     }

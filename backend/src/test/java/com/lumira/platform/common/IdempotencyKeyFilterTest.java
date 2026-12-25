@@ -30,14 +30,18 @@ class IdempotencyKeyFilterTest {
         FilterChain chain =
                 (req, res) -> {
                     int n = calls.incrementAndGet();
-                    String body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                    String body =
+                            new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
                     res.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     ((HttpServletResponse) res).setStatus(201);
                     res.getOutputStream()
-                            .write(("{\"call\":" + n + ",\"echo\":" + body + "}").getBytes(StandardCharsets.UTF_8));
+                            .write(
+                                    ("{\"call\":" + n + ",\"echo\":" + body + "}")
+                                            .getBytes(StandardCharsets.UTF_8));
                 };
 
-        MockHttpServletRequest firstReq = postJson("/api/platform/items", "{\"name\":\"a\"}", "key-001");
+        MockHttpServletRequest firstReq =
+                postJson("/api/platform/items", "{\"name\":\"a\"}", "key-001");
         MockHttpServletResponse firstRes = new MockHttpServletResponse();
         filter.doFilter(firstReq, firstRes, chain);
 
@@ -45,7 +49,8 @@ class IdempotencyKeyFilterTest {
         assertNull(firstRes.getHeader(IdempotencyKeyFilter.REPLAYED_HEADER));
         assertEquals("{\"call\":1,\"echo\":{\"name\":\"a\"}}", firstRes.getContentAsString());
 
-        MockHttpServletRequest retryReq = postJson("/api/platform/items", "{\"name\":\"a\"}", "key-001");
+        MockHttpServletRequest retryReq =
+                postJson("/api/platform/items", "{\"name\":\"a\"}", "key-001");
         MockHttpServletResponse retryRes = new MockHttpServletResponse();
         filter.doFilter(retryReq, retryRes, chain);
 
@@ -79,7 +84,10 @@ class IdempotencyKeyFilterTest {
                     chain);
 
             assertEquals(422, conflictRes.getStatus());
-            assertTrue(conflictRes.getContentType().startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
+            assertTrue(
+                    conflictRes
+                            .getContentType()
+                            .startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
             String body = conflictRes.getContentAsString();
             assertTrue(body.contains("https://errors.lumira.local/problems/idempotency-conflict"));
             assertTrue(body.contains("\"code\":\"A0422\""));
@@ -128,7 +136,8 @@ class IdempotencyKeyFilterTest {
                         ((HttpServletResponse) res).setStatus(503);
                     } else {
                         ((HttpServletResponse) res).setStatus(201);
-                        res.getOutputStream().write("{\"recovered\":true}".getBytes(StandardCharsets.UTF_8));
+                        res.getOutputStream()
+                                .write("{\"recovered\":true}".getBytes(StandardCharsets.UTF_8));
                     }
                 };
 
@@ -207,10 +216,12 @@ class IdempotencyKeyFilterTest {
 
         // Filter must run after Spring Security (-100) so UserPrincipal is resolved
         org.springframework.core.annotation.Order order =
-                IdempotencyKeyFilter.class.getAnnotation(org.springframework.core.annotation.Order.class);
+                IdempotencyKeyFilter.class.getAnnotation(
+                        org.springframework.core.annotation.Order.class);
         assertTrue(order != null && order.value() > -100);
 
-        // 401 / 403 / 429 must release the slot so caller can retry after auth/CSRF/rate-limit recovery
+        // 401 / 403 / 429 must release the slot so caller can retry after auth/CSRF/rate-limit
+        // recovery
         for (int transientStatus : new int[] {401, 403, 429}) {
             var attempt = new AtomicInteger();
             FilterChain chain =
@@ -238,8 +249,14 @@ class IdempotencyKeyFilterTest {
                     calls.incrementAndGet();
                     ((HttpServletResponse) res).setStatus(200);
                 };
-        filter.doFilter(postJson("/api/auth/login", "{}", "auth-key"), new MockHttpServletResponse(), authChain);
-        filter.doFilter(postJson("/api/auth/login", "{}", "auth-key"), new MockHttpServletResponse(), authChain);
+        filter.doFilter(
+                postJson("/api/auth/login", "{}", "auth-key"),
+                new MockHttpServletResponse(),
+                authChain);
+        filter.doFilter(
+                postJson("/api/auth/login", "{}", "auth-key"),
+                new MockHttpServletResponse(),
+                authChain);
         assertEquals(2, calls.get());
     }
 

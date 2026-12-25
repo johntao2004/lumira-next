@@ -5,13 +5,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Extracts small, current-schema fixtures from the single global initialization baseline. */
 public final class TestSchema {
@@ -305,7 +305,8 @@ public final class TestSchema {
                     for (Path sql : files.sorted().toList()) {
                         String name = sql.getFileName().toString();
                         if (name.endsWith("__plugin_initialization.sql")) {
-                            combined.append("\n").append(Files.readString(sql, StandardCharsets.UTF_8));
+                            combined.append("\n")
+                                    .append(Files.readString(sql, StandardCharsets.UTF_8));
                         }
                     }
                 }

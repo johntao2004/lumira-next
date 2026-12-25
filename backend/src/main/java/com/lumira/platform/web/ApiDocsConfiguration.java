@@ -198,7 +198,8 @@ public class ApiDocsConfiguration {
         for (String rawSegment : trimmed.split("/")) {
             if (rawSegment.isEmpty()) continue;
             boolean pathVar = rawSegment.startsWith("{") && rawSegment.endsWith("}");
-            String segment = pathVar ? rawSegment.substring(1, rawSegment.length() - 1) : rawSegment;
+            String segment =
+                    pathVar ? rawSegment.substring(1, rawSegment.length() - 1) : rawSegment;
             if (pathVar) sb.append("By");
             for (String token : segment.split("[^A-Za-z0-9]+")) {
                 if (token.isEmpty()) continue;

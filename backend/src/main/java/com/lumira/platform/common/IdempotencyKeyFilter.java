@@ -37,10 +37,11 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
  * <p>Runs after Spring Security ({@code -100}) so {@link HttpServletRequest#getUserPrincipal()} is
  * resolved and unauthenticated/CSRF-invalid requests never touch the store. Follows the Stripe
  * idempotency contract:
+ *
  * <ul>
- *   <li>Activates only on {@code POST}/{@code PATCH} under {@code /api/} (excluding
- *       {@code /api/auth/}, binary uploads, and form-urlencoded bodies) when
- *       {@code Idempotency-Key} is supplied.
+ *   <li>Activates only on {@code POST}/{@code PATCH} under {@code /api/} (excluding {@code
+ *       /api/auth/}, binary uploads, and form-urlencoded bodies) when {@code Idempotency-Key} is
+ *       supplied.
  *   <li>Same key + same request body fingerprint: returns {@code 409} while in-flight, or replays
  *       the cached response with {@code Idempotency-Replayed: true}.
  *   <li>Same key + different request body fingerprint: returns {@code 422} RFC 9457 ProblemDetail.
@@ -116,7 +117,13 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
 
         String actor = resolveActor(request);
         String scopedKey =
-                actor + "|" + request.getMethod().toUpperCase() + "|" + request.getRequestURI() + "|" + rawKey;
+                actor
+                        + "|"
+                        + request.getMethod().toUpperCase()
+                        + "|"
+                        + request.getRequestURI()
+                        + "|"
+                        + rawKey;
         String fingerprint = sha256Hex(request.getQueryString(), bounded);
 
         IdempotencyStore.AcquireResult acquired =
@@ -299,7 +306,8 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
 
         @Override
         public BufferedReader getReader() {
-            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+            return new BufferedReader(
+                    new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
         }
 
         @Override
@@ -363,7 +371,8 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
 
         @Override
         public BufferedReader getReader() {
-            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+            return new BufferedReader(
+                    new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
         }
     }
 }

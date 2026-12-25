@@ -15,7 +15,10 @@ public interface IdempotencyStore {
     /** Outcome of attempting to acquire an idempotency slot before executing a mutating request. */
     sealed interface AcquireResult permits Acquired, InProgress, Completed, PayloadMismatch {}
 
-    /** Caller acquired the slot and must execute the request, then call {@link #complete} or {@link #release}. */
+    /**
+     * Caller acquired the slot and must execute the request, then call {@link #complete} or {@link
+     * #release}.
+     */
     record Acquired() implements AcquireResult {}
 
     /** Another concurrent request with the same key and fingerprint is currently executing. */
@@ -32,7 +35,8 @@ public interface IdempotencyStore {
 
     AcquireResult tryAcquire(String scopedKey, String requestFingerprint, Duration ttl);
 
-    void complete(String scopedKey, String requestFingerprint, CachedResponse response, Duration ttl);
+    void complete(
+            String scopedKey, String requestFingerprint, CachedResponse response, Duration ttl);
 
     void release(String scopedKey, String requestFingerprint);
 }

@@ -15,7 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class ApiExceptionHandler {
     public static final String PROBLEM_TYPE_PREFIX = "https://errors.lumira.local/problems/";
 
-    /** Enrich an RFC 9457 ProblemDetail with stable type URI, 5-char macro error code, and traceId. */
+    /**
+     * Enrich an RFC 9457 ProblemDetail with stable type URI, 5-char macro error code, and traceId.
+     */
     public static ProblemDetail problem(
             HttpStatusCode status, String detail, String slug, String code) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
@@ -62,16 +64,10 @@ public class ApiExceptionHandler {
             for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause())
                 if (cause instanceof java.net.SocketTimeoutException)
                     return problem(
-                            HttpStatus.REQUEST_TIMEOUT,
-                            "uploadTimeout",
-                            "upload-timeout",
-                            "C0101");
+                            HttpStatus.REQUEST_TIMEOUT, "uploadTimeout", "upload-timeout", "C0101");
         }
         return problem(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "unavailable",
-                "service-unavailable",
-                "B0001");
+                HttpStatus.INTERNAL_SERVER_ERROR, "unavailable", "service-unavailable", "B0001");
     }
 
     @ExceptionHandler(ImportValidationException.class)
