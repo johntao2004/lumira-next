@@ -2,8 +2,8 @@
 FROM node:26.15.1-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 unzip \
+RUN apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
@@ -16,8 +16,8 @@ FROM eclipse-temurin:25-jre
 WORKDIR /app
 # The Ubuntu 26.04 base includes Canonical Pebble, which this JVM service does not use.
 RUN rm -f /usr/bin/pebble \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
+    && apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
        libreoffice-writer libreoffice-calc fonts-noto-cjk fonts-wqy-zenhei fontconfig tini \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
