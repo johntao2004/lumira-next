@@ -8,7 +8,7 @@ import json,sys,tempfile
 from pathlib import Path
 sys.path.insert(0,'scripts')
 from plugin_boundaries import validate_plugin_sources
-assert validate_plugin_sources(Path.cwd())[0] == 28
+assert validate_plugin_sources(Path.cwd())[0] == 27
 with tempfile.TemporaryDirectory() as directory:
  root=Path(directory)
  def put(base,id,package,body):

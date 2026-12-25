@@ -10,8 +10,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -31,18 +34,22 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 /**
  * Platform-level HTTP {@code Idempotency-Key} guard for non-idempotent mutating API requests.
  *
- * <p>Follows the Stripe idempotency contract:
+ * <p>Runs after Spring Security ({@code -100}) so {@link HttpServletRequest#getUserPrincipal()} is
+ * resolved and unauthenticated/CSRF-invalid requests never touch the store. Follows the Stripe
+ * idempotency contract:
  * <ul>
- *   <li>Activates only on {@code POST}/{@code PATCH} under {@code /api/} when {@code Idempotency-Key}
- *       is supplied, leaving existing callers unaffected.
+ *   <li>Activates only on {@code POST}/{@code PATCH} under {@code /api/} (excluding
+ *       {@code /api/auth/}, binary uploads, and form-urlencoded bodies) when
+ *       {@code Idempotency-Key} is supplied.
  *   <li>Same key + same request body fingerprint: returns {@code 409} while in-flight, or replays
- *       the cached non-5xx response with {@code Idempotency-Replayed: true}.
+ *       the cached response with {@code Idempotency-Replayed: true}.
  *   <li>Same key + different request body fingerprint: returns {@code 422} RFC 9457 ProblemDetail.
- *   <li>5xx server failures release the slot without caching so callers can safely retry.
+ *   <li>Transient/auth failures ({@code 401}, {@code 403}, {@code 429}, and {@code 5xx}) release
+ *       the slot without caching so callers can safely retry.
  * </ul>
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 50)
+@Order(Ordered.LOWEST_PRECEDENCE - 100)
 public final class IdempotencyKeyFilter extends OncePerRequestFilter {
     public static final String HEADER = "Idempotency-Key";
     public static final String REPLAYED_HEADER = "Idempotency-Replayed";
@@ -64,7 +71,7 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getRequestURI();
-        if (path == null || !path.startsWith("/api/")) {
+        if (path == null || !path.startsWith("/api/") || path.startsWith("/api/auth/")) {
             return true;
         }
         String key = request.getHeader(HEADER);
@@ -74,7 +81,9 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
         String contentType = request.getContentType();
         if (contentType != null) {
             String lower = contentType.toLowerCase();
-            if (lower.startsWith("multipart/") || lower.startsWith("application/octet-stream")) {
+            if (lower.startsWith("multipart/")
+                    || lower.startsWith("application/octet-stream")
+                    || lower.startsWith("application/x-www-form-urlencoded")) {
                 return true;
             }
         }
@@ -97,16 +106,18 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
             return;
         }
 
-        byte[] bodyBytes = request.getInputStream().readAllBytes();
-        if (bodyBytes.length > MAX_CACHED_BODY_BYTES) {
-            chain.doFilter(new CachedBodyRequest(request, bodyBytes), response);
+        // Bounded read prevents chunked requests without Content-Length from exhausting heap.
+        ServletInputStream rawStream = request.getInputStream();
+        byte[] bounded = readAtMost(rawStream, MAX_CACHED_BODY_BYTES + 1);
+        if (bounded.length > MAX_CACHED_BODY_BYTES) {
+            chain.doFilter(new PrefixReplayingRequest(request, bounded, rawStream), response);
             return;
         }
 
         String actor = resolveActor(request);
         String scopedKey =
                 actor + "|" + request.getMethod().toUpperCase() + "|" + request.getRequestURI() + "|" + rawKey;
-        String fingerprint = sha256Hex(request.getQueryString(), bodyBytes);
+        String fingerprint = sha256Hex(request.getQueryString(), bounded);
 
         IdempotencyStore.AcquireResult acquired =
                 store.tryAcquire(scopedKey, fingerprint, IdempotencyStore.DEFAULT_TTL);
@@ -144,14 +155,14 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
             return;
         }
 
-        CachedBodyRequest wrappedRequest = new CachedBodyRequest(request, bodyBytes);
+        CachedBodyRequest wrappedRequest = new CachedBodyRequest(request, bounded);
         ContentCachingResponseWrapper wrappedResponse = new ContentCachingResponseWrapper(response);
         boolean completed = false;
         try {
             chain.doFilter(wrappedRequest, wrappedResponse);
             int status = wrappedResponse.getStatus();
             byte[] responseBytes = wrappedResponse.getContentAsByteArray();
-            if (status < 500 && responseBytes.length <= MAX_CACHED_BODY_BYTES) {
+            if (isCacheableStatus(status) && responseBytes.length <= MAX_CACHED_BODY_BYTES) {
                 store.complete(
                         scopedKey,
                         fingerprint,
@@ -169,6 +180,25 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
                 store.release(scopedKey, fingerprint);
             }
         }
+    }
+
+    private static boolean isCacheableStatus(int status) {
+        return status < 500 && status != 401 && status != 403 && status != 429;
+    }
+
+    private static byte[] readAtMost(InputStream input, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
+        byte[] buf = new byte[8192];
+        int remaining = maxBytes;
+        while (remaining > 0) {
+            int read = input.read(buf, 0, Math.min(buf.length, remaining));
+            if (read == -1) {
+                break;
+            }
+            out.write(buf, 0, read);
+            remaining -= read;
+        }
+        return out.toByteArray();
     }
 
     private static String resolveActor(HttpServletRequest request) {
@@ -280,6 +310,60 @@ public final class IdempotencyKeyFilter extends OncePerRequestFilter {
         @Override
         public long getContentLengthLong() {
             return body.length;
+        }
+    }
+
+    private static final class PrefixReplayingRequest extends HttpServletRequestWrapper {
+        private final InputStream combined;
+
+        PrefixReplayingRequest(HttpServletRequest request, byte[] prefix, InputStream remainder) {
+            super(request);
+            this.combined = new SequenceInputStream(new ByteArrayInputStream(prefix), remainder);
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+            return new ServletInputStream() {
+                private boolean finished = false;
+
+                @Override
+                public int read() throws IOException {
+                    int b = combined.read();
+                    if (b == -1) {
+                        finished = true;
+                    }
+                    return b;
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws IOException {
+                    int n = combined.read(b, off, len);
+                    if (n == -1) {
+                        finished = true;
+                    }
+                    return n;
+                }
+
+                @Override
+                public boolean isFinished() {
+                    return finished;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener readListener) {
+                    // Synchronous stream; no async read listener required.
+                }
+            };
+        }
+
+        @Override
+        public BufferedReader getReader() {
+            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
         }
     }
 }

@@ -199,6 +199,50 @@ class IdempotencyKeyFilterTest {
                         instanceof IdempotencyStore.Acquired);
     }
 
+    @Test
+    void doesNotCacheAuthOrRateLimitFailuresAndSkipsAuthRoutes() throws Exception {
+        var store = new InMemoryIdempotencyStore(Clock.fixed(BASE, ZoneOffset.UTC), 100);
+        var filter = new IdempotencyKeyFilter(store);
+        var calls = new AtomicInteger();
+
+        // Filter must run after Spring Security (-100) so UserPrincipal is resolved
+        org.springframework.core.annotation.Order order =
+                IdempotencyKeyFilter.class.getAnnotation(org.springframework.core.annotation.Order.class);
+        assertTrue(order != null && order.value() > -100);
+
+        // 401 / 403 / 429 must release the slot so caller can retry after auth/CSRF/rate-limit recovery
+        for (int transientStatus : new int[] {401, 403, 429}) {
+            var attempt = new AtomicInteger();
+            FilterChain chain =
+                    (req, res) -> {
+                        if (attempt.incrementAndGet() == 1) {
+                            ((HttpServletResponse) res).setStatus(transientStatus);
+                        } else {
+                            ((HttpServletResponse) res).setStatus(200);
+                        }
+                    };
+            String key = "transient-" + transientStatus;
+            MockHttpServletResponse r1 = new MockHttpServletResponse();
+            filter.doFilter(postJson("/api/platform/items", "{}", key), r1, chain);
+            assertEquals(transientStatus, r1.getStatus());
+
+            MockHttpServletResponse r2 = new MockHttpServletResponse();
+            filter.doFilter(postJson("/api/platform/items", "{}", key), r2, chain);
+            assertEquals(200, r2.getStatus());
+            assertEquals(2, attempt.get());
+        }
+
+        // /api/auth/* routes must pass through without caching
+        FilterChain authChain =
+                (req, res) -> {
+                    calls.incrementAndGet();
+                    ((HttpServletResponse) res).setStatus(200);
+                };
+        filter.doFilter(postJson("/api/auth/login", "{}", "auth-key"), new MockHttpServletResponse(), authChain);
+        filter.doFilter(postJson("/api/auth/login", "{}", "auth-key"), new MockHttpServletResponse(), authChain);
+        assertEquals(2, calls.get());
+    }
+
     private static MockHttpServletRequest postJson(String path, String json, String key) {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
         req.setContentType(MediaType.APPLICATION_JSON_VALUE);
