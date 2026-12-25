@@ -741,7 +741,9 @@ public class RoleService implements DirectoryRoleAssignmentServicePort {
                                     .toList(),
                             PlatformPermissionCatalog.VERSION));
         }
-        Set<String> activePluginPermissions = pluginPermissions();
+        var activePluginPermissions = new HashSet<>(com.lumira.platform.modules.PluginPermissions.values());
+        activePluginPermissions.addAll(DirectoryAuthorityCodes.values());
+        activePluginPermissions.removeAll(PlatformPermissionCatalog.permissions());
         for (var group : com.lumira.platform.modules.PluginPermissions.catalogGroups()) {
             var groupPermissions =
                     group.permissions().stream()
