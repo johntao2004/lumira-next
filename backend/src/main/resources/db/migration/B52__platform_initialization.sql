@@ -2,15 +2,7 @@
 -- PostgreSQL 18; consolidated final state of historical migrations V1..V52.
 -- Includes only stable platform initialization seeds; no users, business records, or secrets.
 -- Volatile seed revisions and timestamps are normalized to deterministic values.
-
---
 -- PostgreSQL database dump
---
-
-
--- Dumped from database version 18.6
--- Dumped by pg_dump version 18.6
-
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -22,29 +14,6 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
-
---
--- Name: platform_bump_sensitive_word_revision(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.platform_bump_sensitive_word_revision() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    UPDATE public.platform_sensitive_word_revision
-       SET revision = revision + 1
-     WHERE singleton = true;
-    IF TG_OP = 'DELETE' THEN
-        RETURN OLD;
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-
---
--- Name: platform_file_track_owner(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_file_track_owner() RETURNS trigger
     LANGUAGE plpgsql
@@ -60,11 +29,6 @@ BEGIN
  RETURN NEW;
 END $$;
 
-
---
--- Name: platform_has_recovery_administrators(); Type: FUNCTION; Schema: public; Owner: -
---
-
 CREATE FUNCTION public.platform_has_recovery_administrators() RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
@@ -74,11 +38,6 @@ SELECT EXISTS (
     WHERE account.enabled AND account.deleted_at IS NULL
 )
 $$;
-
-
---
--- Name: platform_is_last_recovery_administrator(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_is_last_recovery_administrator(target uuid) RETURNS boolean
     LANGUAGE sql STABLE
@@ -94,11 +53,6 @@ SELECT EXISTS (
        )
 )
 $$;
-
-
---
--- Name: platform_normalize_legacy_permission_projections(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_normalize_legacy_permission_projections() RETURNS void
     LANGUAGE plpgsql
@@ -616,11 +570,6 @@ BEGIN
 END;
 $$;
 
-
---
--- Name: platform_role_logical_authorities(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
 CREATE FUNCTION public.platform_role_logical_authorities(target_role_id uuid) RETURNS TABLE(authority text)
     LANGUAGE sql STABLE
     AS $$
@@ -633,11 +582,6 @@ SELECT grants.authority::text
         WHERE retired.authority = grants.authority
    )
 $$;
-
-
---
--- Name: platform_role_preview_visible_organizations(text, text, uuid, bigint); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_role_preview_visible_organizations(actor_name text, permission_name text, target_role_id uuid, target_role_version bigint) RETURNS TABLE(organization_id uuid)
     LANGUAGE sql STABLE
@@ -678,11 +622,6 @@ SELECT real.organization_id
   FROM platform_visible_organizations(actor_name, permission_name) real
   JOIN target_visible target ON target.id = real.organization_id
 $$;
-
-
---
--- Name: platform_role_preview_visible_users(text, text, uuid, bigint); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_role_preview_visible_users(actor_name text, permission_name text, target_role_id uuid, target_role_version bigint) RETURNS TABLE(user_id uuid)
     LANGUAGE sql STABLE
@@ -745,11 +684,6 @@ SELECT real.user_id
   JOIN target_visible target ON target.id = real.user_id
 $$;
 
-
---
--- Name: platform_visible_organizations(text, text); Type: FUNCTION; Schema: public; Owner: -
---
-
 CREATE FUNCTION public.platform_visible_organizations(actor_name text, permission_name text) RETURNS TABLE(organization_id uuid)
     LANGUAGE sql STABLE
     AS $$
@@ -779,22 +713,12 @@ CREATE FUNCTION public.platform_visible_organizations(actor_name text, permissio
    );
 $$;
 
-
---
--- Name: platform_visible_users(text, text); Type: FUNCTION; Schema: public; Owner: -
---
-
 CREATE FUNCTION public.platform_visible_users(actor_name text, permission_name text) RETURNS TABLE(user_id uuid)
     LANGUAGE sql STABLE
     AS $$
 SELECT visible.user_id
   FROM platform_visible_users_base(actor_name, permission_name) visible
 $$;
-
-
---
--- Name: platform_visible_users_base(text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.platform_visible_users_base(actor_name text, permission_name text) RETURNS TABLE(user_id uuid)
     LANGUAGE sql STABLE
@@ -852,12 +776,7 @@ SELECT target.id
    )
 $$;
 
-
 SET default_table_access_method = heap;
-
---
--- Name: platform_account_agreement_acceptance; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_account_agreement_acceptance (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -866,11 +785,6 @@ CREATE TABLE public.platform_account_agreement_acceptance (
     request_id uuid NOT NULL,
     accepted_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
-
-
---
--- Name: platform_account_draft; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_account_draft (
     id uuid NOT NULL,
@@ -883,11 +797,6 @@ CREATE TABLE public.platform_account_draft (
     CONSTRAINT platform_account_draft_check CHECK (((payload_bytes >= 1) AND (payload_bytes <= 1000000) AND (payload_bytes = octet_length(payload)))),
     CONSTRAINT platform_account_draft_draft_key_check CHECK (((draft_key)::text ~ '^[a-z0-9][a-z0-9._:-]{0,127}$'::text))
 );
-
-
---
--- Name: platform_account_email; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_account_email (
     user_id uuid NOT NULL,
@@ -910,11 +819,6 @@ CREATE TABLE public.platform_account_email (
     CONSTRAINT platform_account_email_version_check CHECK ((version >= 0))
 );
 
-
---
--- Name: platform_account_media; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_account_media (
     user_id uuid NOT NULL,
     avatar_file_id uuid,
@@ -923,11 +827,6 @@ CREATE TABLE public.platform_account_media (
     media_type character varying(100) GENERATED ALWAYS AS ('image/png'::character varying) STORED,
     CONSTRAINT platform_account_media_version_check CHECK ((version >= 0))
 );
-
-
---
--- Name: platform_account_phone; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_account_phone (
     user_id uuid NOT NULL,
@@ -950,11 +849,6 @@ CREATE TABLE public.platform_account_phone (
     CONSTRAINT platform_account_phone_version_check CHECK ((version >= 0))
 );
 
-
---
--- Name: platform_agreement_snapshot; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_agreement_snapshot (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     version bigint NOT NULL,
@@ -968,77 +862,6 @@ CREATE TABLE public.platform_agreement_snapshot (
     CONSTRAINT platform_agreement_snapshot_version_check CHECK ((version >= 1))
 );
 
-
---
--- Name: platform_ai_conversation_share; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_ai_conversation_share (
-    id uuid NOT NULL,
-    token_hash character varying(64) NOT NULL,
-    title character varying(200) NOT NULL,
-    messages jsonb NOT NULL,
-    created_by character varying(100) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_ai_conversation_share_token_hash_check CHECK (((token_hash)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT platform_ai_conversation_share_title_check CHECK (((length(btrim((title)::text)) >= 1) AND (length(btrim((title)::text)) <= 200))),
-    CONSTRAINT platform_ai_conversation_share_messages_check CHECK ((CASE WHEN (jsonb_typeof(messages) = 'array'::text) THEN ((jsonb_array_length(messages) >= 1) AND (jsonb_array_length(messages) <= 200)) ELSE false END))
-);
-
-
---
--- Name: platform_ai_pending_action; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_ai_pending_action (
-    id uuid NOT NULL,
-    actor character varying(100) NOT NULL,
-    kind character varying(32) NOT NULL,
-    user_id uuid,
-    version bigint DEFAULT 0 NOT NULL,
-    username character varying(100),
-    display_name character varying(200),
-    enabled boolean,
-    expires_at timestamp with time zone NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    target_username character varying(100),
-    target_display_name character varying(200),
-    target_enabled boolean,
-    CONSTRAINT platform_ai_pending_action_kind_check CHECK (((kind)::text = ANY (ARRAY[('CREATE_USER'::character varying)::text, ('UPDATE_USER'::character varying)::text, ('DELETE_USER'::character varying)::text]))),
-    CONSTRAINT platform_ai_pending_action_target_snapshot_check CHECK ((((target_username IS NULL) AND (target_display_name IS NULL) AND (target_enabled IS NULL)) OR ((target_username IS NOT NULL) AND (target_display_name IS NOT NULL) AND (target_enabled IS NOT NULL)))),
-    CONSTRAINT platform_ai_pending_action_version_check CHECK ((version >= 0))
-);
-
-
---
--- Name: platform_ai_provider; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_ai_provider (
-    id uuid NOT NULL,
-    name character varying(120) NOT NULL,
-    provider_kind character varying(32) NOT NULL,
-    base_url character varying(512) NOT NULL,
-    model_name character varying(256) NOT NULL,
-    capability_codes jsonb DEFAULT '[]'::jsonb NOT NULL,
-    enabled boolean DEFAULT true NOT NULL,
-    version bigint DEFAULT 1 NOT NULL,
-    created_by character varying(100) NOT NULL,
-    updated_by character varying(100) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_ai_provider_capabilities_ck CHECK ((jsonb_typeof(capability_codes) = 'array'::text)),
-    CONSTRAINT platform_ai_provider_kind_ck CHECK (((provider_kind)::text = ANY ((ARRAY['OLLAMA'::character varying, 'LM_STUDIO'::character varying, 'OPENAI'::character varying, 'DEEPSEEK'::character varying, 'QWEN'::character varying, 'ZHIPU'::character varying, 'SILICONFLOW'::character varying, 'OPENROUTER'::character varying, 'MOONSHOT'::character varying, 'CUSTOM_OPENAI'::character varying, 'TYPESAFE_JEV'::character varying])::text[]))),
-    CONSTRAINT platform_ai_provider_model_ck CHECK (((length(btrim((model_name)::text)) >= 1) AND (length(btrim((model_name)::text)) <= 256))),
-    CONSTRAINT platform_ai_provider_name_ck CHECK (((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 120))),
-    CONSTRAINT platform_ai_provider_version_ck CHECK ((version > 0))
-);
-
-
---
--- Name: platform_audit; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_audit (
     id uuid NOT NULL,
     actor character varying(100) NOT NULL,
@@ -1049,30 +872,15 @@ CREATE TABLE public.platform_audit (
     user_agent character varying(256)
 );
 
-
---
--- Name: platform_authentication_policy_lock; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_authentication_policy_lock (
     id smallint NOT NULL,
     CONSTRAINT platform_authentication_policy_lock_id_check CHECK ((id = 1))
 );
 
-
---
--- Name: platform_authority; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_authority (
     user_id uuid NOT NULL,
     authority character varying(120) NOT NULL
 );
-
-
---
--- Name: platform_bootstrap_password_change_requirement; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_bootstrap_password_change_requirement (
     user_id uuid NOT NULL,
@@ -1082,21 +890,11 @@ CREATE TABLE public.platform_bootstrap_password_change_requirement (
     CONSTRAINT platform_bootstrap_password_change_completion_check CHECK (((completed_at IS NULL) OR (completed_at >= created_at)))
 );
 
-
---
--- Name: platform_branding_file; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_branding_file (
     file_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     published_at timestamp with time zone
 );
-
-
---
--- Name: platform_captcha_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_captcha_challenge (
     id uuid NOT NULL,
@@ -1127,11 +925,6 @@ CREATE TABLE public.platform_captcha_challenge (
     CONSTRAINT platform_captcha_verification_digest_check CHECK (((verification_digest IS NULL) OR (verification_digest ~ '^[a-f0-9]{64}$'::text)))
 );
 
-
---
--- Name: platform_captcha_proof; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_captcha_proof (
     id uuid NOT NULL,
     challenge_id uuid NOT NULL,
@@ -1147,11 +940,6 @@ CREATE TABLE public.platform_captcha_proof (
     CONSTRAINT platform_captcha_proof_policy_revision_check CHECK (((length((policy_revision)::text) >= 1) AND (length((policy_revision)::text) <= 128))),
     CONSTRAINT platform_captcha_proof_session_digest_check CHECK ((session_digest ~ '^[a-f0-9]{64}$'::text))
 );
-
-
---
--- Name: platform_captcha_settings; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_captcha_settings (
     id smallint NOT NULL,
@@ -1174,35 +962,6 @@ CREATE TABLE public.platform_captcha_settings (
     CONSTRAINT platform_captcha_settings_version_check CHECK ((version >= 1))
 );
 
-
---
--- Name: platform_content_policy_hit; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_content_policy_hit (
-    id uuid NOT NULL,
-    actor character varying(100) NOT NULL,
-    source character varying(300) NOT NULL,
-    action character varying(16) NOT NULL,
-    match_count integer NOT NULL,
-    role_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT platform_content_policy_hit_action_check CHECK (((action)::text = ANY ((ARRAY['BLOCK'::character varying, 'LOG_ONLY'::character varying])::text[]))),
-    CONSTRAINT platform_content_policy_hit_match_count_check CHECK ((match_count > 0))
-);
-
-
---
--- Name: TABLE platform_content_policy_hit; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.platform_content_policy_hit IS 'Moderation metadata only; never stores submitted text or credentials';
-
-
---
--- Name: platform_dictionary; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_dictionary (
     id uuid NOT NULL,
     code character varying(100) NOT NULL,
@@ -1213,11 +972,6 @@ CREATE TABLE public.platform_dictionary (
     version bigint DEFAULT 0 NOT NULL,
     CONSTRAINT platform_dictionary_structure_check CHECK (((structure)::text = ANY (ARRAY[('FLAT'::character varying)::text, ('TREE'::character varying)::text])))
 );
-
-
---
--- Name: platform_dictionary_item; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_dictionary_item (
     id uuid NOT NULL,
@@ -1232,19 +986,9 @@ CREATE TABLE public.platform_dictionary_item (
     CONSTRAINT platform_dictionary_item_check CHECK ((id IS DISTINCT FROM parent_id))
 );
 
-
---
--- Name: platform_permission_retired_authority; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_permission_retired_authority (
     authority character varying(120) NOT NULL
 );
-
-
---
--- Name: platform_role; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_role (
     id uuid NOT NULL,
@@ -1260,30 +1004,15 @@ CREATE TABLE public.platform_role (
     CONSTRAINT platform_role_file_quota_files_nonnegative CHECK (((file_quota_files_limit IS NULL) OR (file_quota_files_limit >= 0)))
 );
 
-
---
--- Name: platform_role_authority; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_role_authority (
     role_id uuid NOT NULL,
     authority character varying(100) NOT NULL
 );
 
-
---
--- Name: platform_user_role; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_user_role (
     user_id uuid NOT NULL,
     role_id uuid NOT NULL
 );
-
-
---
--- Name: platform_effective_authority; Type: VIEW; Schema: public; Owner: -
---
 
 CREATE VIEW public.platform_effective_authority AS
  SELECT grants.user_id,
@@ -1301,11 +1030,6 @@ UNION
   WHERE (((grants.authority)::text !~~ 'platform:__v50:%'::text) AND (NOT (EXISTS ( SELECT 1
            FROM public.platform_permission_retired_authority retired
           WHERE ((retired.authority)::text = (grants.authority)::text)))));
-
-
---
--- Name: platform_event_outbox; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_event_operation (
     operation_id uuid NOT NULL,
@@ -1337,11 +1061,6 @@ CREATE TABLE public.platform_event_operation (
     CONSTRAINT platform_event_operation_skip_reason_check CHECK ((jsonb_typeof(skipped_by_reason) = 'object'::text))
 );
 
-
---
--- Name: platform_event_outbox; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_event_outbox (
     id uuid NOT NULL,
     operation_id uuid,
@@ -1371,11 +1090,6 @@ CREATE TABLE public.platform_event_outbox (
     CONSTRAINT platform_event_outbox_status_check CHECK (((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('PROCESSING'::character varying)::text, ('DELIVERED'::character varying)::text, ('FAILED'::character varying)::text, ('DEAD_LETTER'::character varying)::text])))
 );
 
-
---
--- Name: platform_event_trace; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_event_trace (
     trace_sequence bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
     event_id uuid NOT NULL,
@@ -1401,11 +1115,6 @@ CREATE TABLE public.platform_event_trace (
     CONSTRAINT platform_event_trace_result_check CHECK ((jsonb_typeof(skipped_by_reason) = 'object'::text))
 );
 
-
---
--- Name: platform_event_replay_approval; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_event_replay_approval (
     id uuid NOT NULL,
     event_id uuid NOT NULL,
@@ -1415,11 +1124,6 @@ CREATE TABLE public.platform_event_replay_approval (
     CONSTRAINT platform_event_replay_approval_actor_check CHECK ((length(TRIM(BOTH FROM approved_by)) > 0)),
     CONSTRAINT platform_event_replay_approval_reason_check CHECK ((length(TRIM(BOTH FROM reason)) > 0))
 );
-
-
---
--- Name: platform_feedback; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_feedback (
     id uuid NOT NULL,
@@ -1441,28 +1145,13 @@ CREATE TABLE public.platform_feedback (
     CONSTRAINT platform_feedback_version_check CHECK ((version > 0))
 );
 
-
---
--- Name: COLUMN platform_feedback.category; Type: COMMENT; Schema: public; Owner: -
---
-
 COMMENT ON COLUMN public.platform_feedback.category IS 'Stable value from work_order_feedback_category; NULL preserves legacy uncategorized feedback.';
-
-
---
--- Name: platform_feedback_file; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_feedback_file (
     feedback_id uuid NOT NULL,
     file_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
-
---
--- Name: platform_file; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_file (
     id uuid NOT NULL,
@@ -1495,11 +1184,6 @@ CREATE TABLE public.platform_file (
     CONSTRAINT platform_file_version_check CHECK ((version >= 0))
 );
 
-
---
--- Name: platform_file_blob_chunk; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_file_blob_chunk (
     file_id uuid NOT NULL,
     chunk_index integer NOT NULL,
@@ -1508,11 +1192,6 @@ CREATE TABLE public.platform_file_blob_chunk (
     CONSTRAINT platform_file_blob_chunk_index_check CHECK ((chunk_index >= 0)),
     CONSTRAINT platform_file_blob_chunk_payload_check CHECK (((octet_length(payload) >= 1) AND (octet_length(payload) <= 65536)))
 );
-
-
---
--- Name: platform_global_authentication_policy; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_global_authentication_policy (
     id smallint NOT NULL,
@@ -1527,11 +1206,6 @@ CREATE TABLE public.platform_global_authentication_policy (
     CONSTRAINT platform_global_authentication_policy_id_check CHECK ((id = 1)),
     CONSTRAINT platform_global_authentication_policy_version_check CHECK ((version >= 1))
 );
-
-
---
--- Name: platform_global_authority; Type: VIEW; Schema: public; Owner: -
---
 
 CREATE VIEW public.platform_global_authority AS
  SELECT grants.user_id,
@@ -1549,77 +1223,6 @@ UNION
   WHERE (((grants.authority)::text !~~ 'platform:__v50:%'::text) AND (NOT (EXISTS ( SELECT 1
            FROM public.platform_permission_retired_authority retired
           WHERE ((retired.authority)::text = (grants.authority)::text)))));
-
-
---
--- Name: platform_localization_entry; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_localization_entry (
-    id uuid NOT NULL,
-    message_key character varying(200) NOT NULL,
-    namespace character varying(80) DEFAULT 'platform'::character varying NOT NULL,
-    default_message character varying(2000) NOT NULL,
-    translations jsonb DEFAULT '{}'::jsonb NOT NULL,
-    enabled boolean DEFAULT true NOT NULL,
-    deleted boolean DEFAULT false NOT NULL,
-    version bigint DEFAULT 1 NOT NULL,
-    created_by character varying(100) NOT NULL,
-    updated_by character varying(100) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_localization_entry_created_by_check CHECK ((length(TRIM(BOTH FROM created_by)) > 0)),
-    CONSTRAINT platform_localization_entry_default_message_check CHECK ((length(TRIM(BOTH FROM default_message)) > 0)),
-    CONSTRAINT platform_localization_entry_message_key_check CHECK (((message_key)::text ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,199}$'::text)),
-    CONSTRAINT platform_localization_entry_namespace_check CHECK (((namespace)::text ~ '^[a-z][a-z0-9_.-]{0,79}$'::text)),
-    CONSTRAINT platform_localization_entry_translations_check CHECK ((jsonb_typeof(translations) = 'object'::text)),
-    CONSTRAINT platform_localization_entry_updated_by_check CHECK ((length(TRIM(BOTH FROM updated_by)) > 0)),
-    CONSTRAINT platform_localization_entry_version_check CHECK ((version > 0))
-);
-
-
---
--- Name: platform_localization_locale; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_localization_locale (
-    locale_code character varying(63) NOT NULL,
-    display_name character varying(100) NOT NULL,
-    source_locale character varying(63) NOT NULL,
-    fallback_locale character varying(63) NOT NULL,
-    built_in boolean DEFAULT false NOT NULL,
-    enabled boolean DEFAULT true NOT NULL,
-    version bigint DEFAULT 1 NOT NULL,
-    created_by character varying(100) NOT NULL,
-    updated_by character varying(100) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_localization_locale_code_check CHECK (((locale_code)::text ~ '^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$'::text)),
-    CONSTRAINT platform_localization_locale_created_by_check CHECK ((length(btrim((created_by)::text)) > 0)),
-    CONSTRAINT platform_localization_locale_name_check CHECK (((length(btrim((display_name)::text)) >= 1) AND (length(btrim((display_name)::text)) <= 100))),
-    CONSTRAINT platform_localization_locale_updated_by_check CHECK ((length(btrim((updated_by)::text)) > 0)),
-    CONSTRAINT platform_localization_locale_version_check CHECK ((version > 0))
-);
-
-
---
--- Name: platform_localization_release; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_localization_release (
-    locale_code character varying(63) NOT NULL,
-    release_version bigint DEFAULT 0 NOT NULL,
-    published_by character varying(100) NOT NULL,
-    published_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_localization_release_locale_code_check CHECK (((locale_code)::text ~ '^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$'::text)),
-    CONSTRAINT platform_localization_release_published_by_check CHECK ((length(TRIM(BOTH FROM published_by)) > 0)),
-    CONSTRAINT platform_localization_release_release_version_check CHECK ((release_version >= 0))
-);
-
-
---
--- Name: platform_login_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_login_challenge (
     id uuid NOT NULL,
@@ -1643,11 +1246,6 @@ CREATE TABLE public.platform_login_challenge (
     CONSTRAINT platform_login_challenge_state_check CHECK (((state)::text = ANY ((ARRAY['MFA_REQUIRED'::character varying, 'ENROLLMENT_REQUIRED'::character varying, 'RECOVERY_REQUIRED'::character varying, 'CAPTCHA_REQUIRED'::character varying, 'PASSWORD_CHANGE_REQUIRED'::character varying])::text[])))
 );
 
-
---
--- Name: platform_mail_delivery; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_mail_delivery (
     id uuid NOT NULL,
     payload character varying(90000) NOT NULL,
@@ -1668,11 +1266,6 @@ CREATE TABLE public.platform_mail_delivery (
     CONSTRAINT platform_mail_delivery_state_check CHECK (((state)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('LEASED'::character varying)::text, ('SENDING'::character varying)::text, ('ACCEPTED'::character varying)::text, ('FAILED'::character varying)::text, ('UNCERTAIN'::character varying)::text, ('EXPIRED'::character varying)::text])))
 );
 
-
---
--- Name: platform_mfa_offline_recovery_audit; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_mfa_offline_recovery_audit (
     event_id uuid NOT NULL,
     target_user_id uuid NOT NULL,
@@ -1687,11 +1280,6 @@ CREATE TABLE public.platform_mfa_offline_recovery_audit (
     CONSTRAINT platform_mfa_offline_recovery_audit_reason_check CHECK (((length(TRIM(BOTH FROM reason)) >= 8) AND (length(TRIM(BOTH FROM reason)) <= 500)))
 );
 
-
---
--- Name: platform_mfa_recovery_request_rate; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_mfa_recovery_request_rate (
     user_id uuid NOT NULL,
     requested_at timestamp with time zone,
@@ -1702,11 +1290,6 @@ CREATE TABLE public.platform_mfa_recovery_request_rate (
     CONSTRAINT platform_mfa_recovery_request_rate_failures_check CHECK (((failures >= 0) AND (failures <= 20))),
     CONSTRAINT platform_mfa_recovery_request_rate_request_count_check CHECK (((request_count >= 0) AND (request_count <= 1000)))
 );
-
-
---
--- Name: platform_mfa_recovery_ticket; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_mfa_recovery_ticket (
     id uuid NOT NULL,
@@ -1720,11 +1303,6 @@ CREATE TABLE public.platform_mfa_recovery_ticket (
     CONSTRAINT platform_mfa_recovery_ticket_state_check CHECK ((NOT ((consumed_at IS NOT NULL) AND (revoked_at IS NOT NULL)))),
     CONSTRAINT platform_mfa_recovery_ticket_token_digest_check CHECK ((token_digest ~ '^[a-f0-9]{64}$'::text))
 );
-
-
---
--- Name: platform_module_package; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_module_package (
     id uuid NOT NULL,
@@ -1758,11 +1336,6 @@ CREATE TABLE public.platform_module_package (
     CONSTRAINT platform_module_package_status_check CHECK (((status)::text = ANY (ARRAY[('STAGED'::character varying)::text, ('ACTIVE'::character varying)::text, ('SUPERSEDED'::character varying)::text, ('REJECTED'::character varying)::text])))
 );
 
-
---
--- Name: platform_module_revision; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_module_revision (
     module_state_id uuid NOT NULL,
     version bigint NOT NULL,
@@ -1775,11 +1348,6 @@ CREATE TABLE public.platform_module_revision (
     CONSTRAINT platform_module_revision_version_check CHECK ((version > 0))
 );
 
-
---
--- Name: platform_module_state; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_module_state (
     id uuid NOT NULL,
     module_id character varying(100) NOT NULL,
@@ -1789,11 +1357,6 @@ CREATE TABLE public.platform_module_state (
     CONSTRAINT platform_module_state_module_id_check CHECK (((module_id)::text ~ '^[a-z][a-z0-9-]*$'::text)),
     CONSTRAINT platform_module_state_version_check CHECK ((version > 0))
 );
-
-
---
--- Name: platform_navigation_menu; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_navigation_menu (
     id uuid NOT NULL,
@@ -1832,11 +1395,6 @@ CREATE TABLE public.platform_navigation_menu (
     CONSTRAINT platform_navigation_shape_ck CHECK (((((menu_type)::text = 'CATALOG'::text) AND (path IS NULL) AND (section_key IS NULL)) OR (((menu_type)::text = ANY (ARRAY[('PAGE'::character varying)::text, ('ACTION'::character varying)::text])) AND ((path IS NOT NULL) OR (section_key IS NOT NULL)))))
 );
 
-
---
--- Name: platform_notification; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_notification (
     id uuid NOT NULL,
     recipient_id uuid NOT NULL,
@@ -1858,11 +1416,6 @@ CREATE TABLE public.platform_notification (
     CONSTRAINT platform_notification_title_key_check CHECK (((title_key)::text ~ '^[A-Za-z][A-Za-z0-9._:-]{0,127}$'::text))
 );
 
-
---
--- Name: platform_organization; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_organization (
     id uuid NOT NULL,
     parent_id uuid,
@@ -1874,11 +1427,6 @@ CREATE TABLE public.platform_organization (
     CONSTRAINT platform_organization_check CHECK ((parent_id IS DISTINCT FROM id)),
     CONSTRAINT platform_organization_sort_no_check CHECK ((sort_no >= 0))
 );
-
-
---
--- Name: platform_passkey_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_passkey_challenge (
     id uuid NOT NULL,
@@ -1901,11 +1449,6 @@ CREATE TABLE public.platform_passkey_challenge (
     CONSTRAINT platform_passkey_reauthentication_binding_check CHECK ((((kind)::text = 'REAUTHENTICATION'::text) = (reauthentication_challenge_id IS NOT NULL)))
 );
 
-
---
--- Name: platform_passkey_credential; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_passkey_credential (
     id uuid NOT NULL,
     user_id uuid NOT NULL,
@@ -1925,11 +1468,6 @@ CREATE TABLE public.platform_passkey_credential (
     CONSTRAINT platform_passkey_credential_sign_count_check CHECK ((sign_count >= 0))
 );
 
-
---
--- Name: platform_password_change_requirement; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_password_change_requirement (
     user_id uuid NOT NULL,
     primary_credential_revision uuid CONSTRAINT platform_password_change_re_primary_credential_revisio_not_null NOT NULL,
@@ -1940,11 +1478,6 @@ CREATE TABLE public.platform_password_change_requirement (
     CONSTRAINT platform_password_change_claim_check CHECK (((claimed_at IS NULL) OR (claimed_at >= created_at))),
     CONSTRAINT platform_password_change_expiry_check CHECK ((expires_at > created_at))
 );
-
-
---
--- Name: platform_password_reset; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_password_reset (
     user_id uuid NOT NULL,
@@ -1964,20 +1497,10 @@ CREATE TABLE public.platform_password_reset (
     CONSTRAINT platform_password_reset_token_hash_check CHECK (((token_hash IS NULL) OR ((token_hash)::text ~ '^[a-f0-9]{64}$'::text)))
 );
 
-
---
--- Name: platform_permission_legacy_mapping; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_permission_legacy_mapping (
     old_authority character varying(120) NOT NULL,
     new_authority character varying(120) NOT NULL
 );
-
-
---
--- Name: platform_permission_migration_archive; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_permission_migration_archive (
     source_authority character varying(120) NOT NULL,
@@ -1989,11 +1512,6 @@ CREATE TABLE public.platform_permission_migration_archive (
     CONSTRAINT platform_permission_migration_archive_principal_check CHECK (((principal_kind)::text = ANY ((ARRAY['ROLE'::character varying, 'USER'::character varying])::text[])))
 );
 
-
---
--- Name: platform_permission_projection_component; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_permission_projection_component (
     logical_authority character varying(120) CONSTRAINT platform_permission_projection_compo_logical_authority_not_null NOT NULL,
     source_authority character varying(120) CONSTRAINT platform_permission_projection_compon_source_authority_not_null NOT NULL,
@@ -2001,11 +1519,6 @@ CREATE TABLE public.platform_permission_projection_component (
     target_scope_source boolean DEFAULT false CONSTRAINT platform_permission_projection_com_target_scope_source_not_null NOT NULL,
     CONSTRAINT platform_permission_projection_component_hidden_check CHECK (((source_authority)::text ~ '^platform:__v50:[a-z0-9:-]+$'::text))
 );
-
-
---
--- Name: platform_plugin_artifact; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_plugin_artifact (
     digest character varying(64) NOT NULL,
@@ -2016,20 +1529,10 @@ CREATE TABLE public.platform_plugin_artifact (
     CONSTRAINT platform_plugin_artifact_digest_check CHECK (((digest)::text ~ '^[a-f0-9]{64}$'::text))
 );
 
-
---
--- Name: platform_plugin_bootstrap; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_plugin_bootstrap (
     id integer NOT NULL,
     CONSTRAINT platform_plugin_bootstrap_id_check CHECK ((id = 1))
 );
-
-
---
--- Name: platform_plugin_graph_approval; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_plugin_graph_approval (
     id integer NOT NULL,
@@ -2039,11 +1542,6 @@ CREATE TABLE public.platform_plugin_graph_approval (
     CONSTRAINT platform_plugin_graph_approval_id_check CHECK ((id = 1))
 );
 
-
---
--- Name: platform_plugin_installation; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_plugin_installation (
     module_id character varying(100) NOT NULL,
     digest character varying(64) NOT NULL,
@@ -2051,11 +1549,6 @@ CREATE TABLE public.platform_plugin_installation (
     explicit_install boolean DEFAULT false NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
-
---
--- Name: platform_plugin_operation; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_plugin_operation (
     id uuid NOT NULL,
@@ -2072,11 +1565,6 @@ CREATE TABLE public.platform_plugin_operation (
     CONSTRAINT platform_plugin_operation_data_mode_check CHECK (((data_mode)::text = ANY ((ARRAY['PRESERVE'::character varying, 'DELETE'::character varying])::text[])))
 );
 
-
---
--- Name: platform_plugin_runtime_node; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_plugin_runtime_node (
     node_id uuid NOT NULL,
     started_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -2086,21 +1574,11 @@ CREATE TABLE public.platform_plugin_runtime_node (
     graph_revision character varying(64) DEFAULT ''::character varying NOT NULL
 );
 
-
---
--- Name: platform_profile_dictionary_selection; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_profile_dictionary_selection (
     user_id uuid NOT NULL,
     field_key character varying(64) NOT NULL,
     item_id uuid NOT NULL
 );
-
-
---
--- Name: platform_public_auth_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_public_auth_challenge (
     id uuid NOT NULL,
@@ -2131,11 +1609,6 @@ CREATE TABLE public.platform_public_auth_challenge (
     CONSTRAINT platform_public_auth_challenge_state_check CHECK (((state)::text = ANY ((ARRAY['PENDING'::character varying, 'VERIFIED'::character varying, 'CONSUMED'::character varying, 'EXPIRED'::character varying, 'LOCKED'::character varying, 'SUPERSEDED'::character varying])::text[])))
 );
 
-
---
--- Name: platform_public_auth_rate; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_public_auth_rate (
     purpose character varying(24) NOT NULL,
     channel character varying(8) NOT NULL,
@@ -2151,22 +1624,12 @@ CREATE TABLE public.platform_public_auth_rate (
     CONSTRAINT platform_public_auth_rate_request_count_check CHECK (((request_count >= 0) AND (request_count <= 10000)))
 );
 
-
---
--- Name: platform_rate_bucket; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_rate_bucket (
     bucket_key character varying(80) CONSTRAINT platform_login_bucket_bucket_key_not_null NOT NULL,
     window_start timestamp with time zone CONSTRAINT platform_login_bucket_window_start_not_null NOT NULL,
     attempts integer CONSTRAINT platform_login_bucket_attempts_not_null NOT NULL,
     CONSTRAINT platform_login_bucket_attempts_check CHECK ((attempts >= 0))
 );
-
-
---
--- Name: platform_reauthentication_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_reauthentication_challenge (
     id uuid NOT NULL,
@@ -2185,11 +1648,6 @@ CREATE TABLE public.platform_reauthentication_challenge (
     CONSTRAINT platform_reauthentication_challenge_state_check CHECK (((state)::text = ANY ((ARRAY['PENDING'::character varying, 'COMPLETED'::character varying, 'SUPERSEDED'::character varying, 'LOCKED'::character varying])::text[]))),
     CONSTRAINT platform_reauthentication_completion_check CHECK ((((completed_at IS NULL) AND (ticket_id IS NULL)) OR ((completed_at IS NOT NULL) AND (ticket_id IS NOT NULL))))
 );
-
-
---
--- Name: platform_reauthentication_code_challenge; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_reauthentication_code_challenge (
     id uuid NOT NULL,
@@ -2217,11 +1675,6 @@ CREATE TABLE public.platform_reauthentication_code_challenge (
     CONSTRAINT platform_reauthentication_code_consumption_check CHECK ((((state)::text = 'CONSUMED'::text) = (consumed_at IS NOT NULL)))
 );
 
-
---
--- Name: platform_reauthentication_ticket; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_reauthentication_ticket (
     id uuid NOT NULL,
     challenge_id uuid NOT NULL,
@@ -2234,11 +1687,6 @@ CREATE TABLE public.platform_reauthentication_ticket (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT platform_reauthentication_ticket_action_check CHECK (((action)::text = ANY ((ARRAY['MFA_ENROLL'::character varying, 'MFA_RENAME'::character varying, 'MFA_RECOVERY_REGENERATE'::character varying, 'MFA_DISABLE'::character varying, 'MFA_ADMIN_RESET'::character varying, 'MFA_REPLACE'::character varying, 'WECHAT_BIND'::character varying, 'WECHAT_UNBIND'::character varying])::text[])))
 );
-
-
---
--- Name: platform_user; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_user (
     id uuid NOT NULL,
@@ -2264,11 +1712,6 @@ CREATE TABLE public.platform_user (
     CONSTRAINT platform_user_profile_values_check CHECK ((jsonb_typeof(profile_values) = 'object'::text))
 );
 
-
---
--- Name: platform_recovery_capability; Type: VIEW; Schema: public; Owner: -
---
-
 CREATE VIEW public.platform_recovery_capability AS
  SELECT id AS user_id,
     'platform:recovery:administrator'::character varying AS capability
@@ -2278,11 +1721,6 @@ CREATE VIEW public.platform_recovery_capability AS
           WHERE (NOT (EXISTS ( SELECT 1
                    FROM public.platform_global_authority global_grant
                   WHERE ((global_grant.user_id = account.id) AND ((global_grant.authority)::text = required.authority)))))))));
-
-
---
--- Name: platform_registration_completion; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_registration_completion (
     request_id uuid NOT NULL,
@@ -2299,11 +1737,6 @@ CREATE TABLE public.platform_registration_completion (
     CONSTRAINT platform_registration_completion_state_check CHECK ((((account_id IS NULL) AND (receipt IS NULL) AND (completed_at IS NULL)) OR ((account_id IS NOT NULL) AND (receipt IS NOT NULL) AND (completed_at IS NOT NULL))))
 );
 
-
---
--- Name: platform_registration_policy; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_registration_policy (
     id smallint NOT NULL,
     version bigint DEFAULT 1 NOT NULL,
@@ -2318,11 +1751,6 @@ CREATE TABLE public.platform_registration_policy (
     CONSTRAINT platform_registration_policy_id_check CHECK ((id = 1)),
     CONSTRAINT platform_registration_policy_version_check CHECK ((version >= 1))
 );
-
-
---
--- Name: platform_role_authentication_policy; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_role_authentication_policy (
     role_id uuid NOT NULL,
@@ -2342,11 +1770,6 @@ CREATE TABLE public.platform_role_authentication_policy (
     CONSTRAINT platform_role_authentication_policy_version_check CHECK ((version >= 1))
 );
 
-
---
--- Name: platform_role_preview_bootstrap_audit; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_role_preview_bootstrap_audit (
     event_id uuid NOT NULL,
     actor_id uuid NOT NULL,
@@ -2359,11 +1782,6 @@ CREATE TABLE public.platform_role_preview_bootstrap_audit (
     CONSTRAINT platform_role_preview_bootstrap_audit_operation_check CHECK (((operation)::text = ANY ((ARRAY['GRANT'::character varying, 'REVOKE'::character varying])::text[]))),
     CONSTRAINT platform_role_preview_bootstrap_audit_reason_check CHECK (((length(TRIM(BOTH FROM reason)) >= 8) AND (length(TRIM(BOTH FROM reason)) <= 500)))
 );
-
-
---
--- Name: platform_role_preview_context; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_role_preview_context (
     session_primary_id character(36) NOT NULL,
@@ -2389,11 +1807,6 @@ CREATE TABLE public.platform_role_preview_context (
     CONSTRAINT platform_role_preview_context_state_check CHECK (((state)::text = ANY ((ARRAY['NONE'::character varying, 'ACTIVE'::character varying, 'BLOCKED'::character varying])::text[])))
 );
 
-
---
--- Name: platform_role_preview_resource_ticket; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_role_preview_resource_ticket (
     ticket_id uuid NOT NULL,
     session_primary_id character(36) CONSTRAINT platform_role_preview_resource_tick_session_primary_id_not_null NOT NULL,
@@ -2409,11 +1822,6 @@ CREATE TABLE public.platform_role_preview_resource_ticket (
     CONSTRAINT platform_role_preview_resource_ticket_resource_type_check CHECK (((resource_type)::text = 'FILE_PREVIEW'::text))
 );
 
-
---
--- Name: platform_second_factor_requirement; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_second_factor_requirement (
     user_id uuid NOT NULL,
     provider_id character varying(64) NOT NULL,
@@ -2423,11 +1831,6 @@ CREATE TABLE public.platform_second_factor_requirement (
     recovery_pending boolean DEFAULT false NOT NULL,
     CONSTRAINT platform_second_factor_requirement_provider_id_check CHECK (((provider_id)::text ~ '^[a-z][a-z0-9-]{0,63}$'::text))
 );
-
-
---
--- Name: platform_secret; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_secret (
     secret_context character varying(512) NOT NULL,
@@ -2439,74 +1842,6 @@ CREATE TABLE public.platform_secret (
     CONSTRAINT platform_secret_version_check CHECK ((version > 0))
 );
 
-
---
--- Name: platform_sensitive_role_policy; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_sensitive_role_policy (
-    role_id uuid NOT NULL,
-    mode character varying(16) NOT NULL,
-    version bigint DEFAULT 1 NOT NULL,
-    updated_by character varying(100) NOT NULL,
-    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT platform_sensitive_role_policy_mode_check CHECK (((mode)::text = ANY ((ARRAY['ON'::character varying, 'OFF'::character varying])::text[]))),
-    CONSTRAINT platform_sensitive_role_policy_version_check CHECK ((version > 0))
-);
-
-
---
--- Name: TABLE platform_sensitive_role_policy; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.platform_sensitive_role_policy IS 'Role control switch over shared word dictionary; missing row defaults ON';
-
-
---
--- Name: platform_sensitive_word; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_sensitive_word (
-    id uuid NOT NULL,
-    word character varying(128) NOT NULL,
-    normalized_word character varying(128) NOT NULL,
-    category character varying(64) DEFAULT 'DEFAULT'::character varying NOT NULL,
-    severity character varying(16) DEFAULT 'MEDIUM'::character varying NOT NULL,
-    action character varying(16) DEFAULT 'BLOCK'::character varying NOT NULL,
-    enabled boolean DEFAULT true NOT NULL,
-    deleted boolean DEFAULT false NOT NULL,
-    version bigint DEFAULT 1 NOT NULL,
-    created_by character varying(100) NOT NULL,
-    updated_by character varying(100) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_sensitive_word_action_check CHECK (((action)::text = ANY (ARRAY[('BLOCK'::character varying)::text, ('LOG_ONLY'::character varying)::text]))),
-    CONSTRAINT platform_sensitive_word_category_check CHECK ((length(TRIM(BOTH FROM category)) > 0)),
-    CONSTRAINT platform_sensitive_word_created_by_check CHECK ((length(TRIM(BOTH FROM created_by)) > 0)),
-    CONSTRAINT platform_sensitive_word_normalized_word_check CHECK ((length(TRIM(BOTH FROM normalized_word)) > 0)),
-    CONSTRAINT platform_sensitive_word_severity_check CHECK (((severity)::text = ANY (ARRAY[('LOW'::character varying)::text, ('MEDIUM'::character varying)::text, ('HIGH'::character varying)::text, ('CRITICAL'::character varying)::text]))),
-    CONSTRAINT platform_sensitive_word_updated_by_check CHECK ((length(TRIM(BOTH FROM updated_by)) > 0)),
-    CONSTRAINT platform_sensitive_word_version_check CHECK ((version > 0)),
-    CONSTRAINT platform_sensitive_word_word_check CHECK ((length(TRIM(BOTH FROM word)) > 0))
-);
-
-
---
--- Name: platform_sensitive_word_revision; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_sensitive_word_revision (
-    singleton boolean NOT NULL,
-    revision bigint DEFAULT 0 NOT NULL,
-    CONSTRAINT platform_sensitive_word_revision_singleton_check CHECK (singleton),
-    CONSTRAINT platform_sensitive_word_revision_value_check CHECK ((revision >= 0))
-);
-
-
---
--- Name: platform_setting; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_setting (
     id uuid NOT NULL,
     section character varying(100) NOT NULL,
@@ -2517,11 +1852,6 @@ CREATE TABLE public.platform_setting (
     CONSTRAINT platform_setting_version_check CHECK ((version > 0))
 );
 
-
---
--- Name: platform_setting_revision; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_setting_revision (
     setting_id uuid NOT NULL,
     version bigint NOT NULL,
@@ -2531,11 +1861,6 @@ CREATE TABLE public.platform_setting_revision (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     source_version bigint
 );
-
-
---
--- Name: platform_sms_delivery; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_sms_delivery (
     id uuid NOT NULL,
@@ -2557,20 +1882,10 @@ CREATE TABLE public.platform_sms_delivery (
     CONSTRAINT platform_sms_delivery_state_check CHECK (((state)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('LEASED'::character varying)::text, ('SENDING'::character varying)::text, ('ACCEPTED'::character varying)::text, ('FAILED'::character varying)::text, ('UNCERTAIN'::character varying)::text, ('EXPIRED'::character varying)::text])))
 );
 
-
---
--- Name: platform_user_organization; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_user_organization (
     user_id uuid NOT NULL,
     organization_id uuid NOT NULL
 );
-
-
---
--- Name: platform_wechat_attempt; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.platform_wechat_attempt (
     id uuid NOT NULL,
@@ -2612,11 +1927,6 @@ CREATE TABLE public.platform_wechat_attempt (
     CONSTRAINT platform_wechat_attempt_state_digest_check CHECK ((state_digest ~ '^[a-f0-9]{64}$'::text))
 );
 
-
---
--- Name: platform_wechat_binding; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.platform_wechat_binding (
     user_id uuid NOT NULL,
     version bigint DEFAULT 0 NOT NULL,
@@ -2628,11 +1938,6 @@ CREATE TABLE public.platform_wechat_binding (
     CONSTRAINT platform_wechat_binding_version_check CHECK ((version >= 0))
 );
 
-
---
--- Name: spring_session; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.spring_session (
     primary_id character(36) NOT NULL,
     session_id character(36) NOT NULL,
@@ -2643,17 +1948,11 @@ CREATE TABLE public.spring_session (
     principal_name character varying(100)
 );
 
-
---
--- Name: spring_session_attributes; Type: TABLE; Schema: public; Owner: -
---
-
 CREATE TABLE public.spring_session_attributes (
     session_primary_id character(36) NOT NULL,
     attribute_name character varying(200) NOT NULL,
     attribute_bytes bytea NOT NULL
 );
-
 
 -- User-owned template definitions and immutable source snapshots.
 CREATE TABLE public.platform_print_template (
@@ -2739,18 +2038,10 @@ CREATE INDEX platform_print_template_version_history_idx ON public.platform_prin
 CREATE INDEX platform_user_import_preview_expiry_idx ON public.platform_user_import_preview USING btree (expires_at);
 CREATE INDEX platform_user_import_task_actor_idx ON public.platform_user_import_task USING btree (actor, created_at DESC);
 
-
---
--- PostgreSQL database dump complete
---
-
-
-
 -- Stable initialization data.
 --
 -- PostgreSQL database dump
 --
-
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -2767,147 +2058,26 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
---
--- Data for Name: platform_agreement_snapshot; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_user; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_account_agreement_acceptance; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_account_draft; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_account_email; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_file; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_account_media; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_account_phone; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_ai_conversation_share; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_ai_pending_action; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_ai_provider; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_audit; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_audit VALUES ('00000000-0000-0000-0000-000000000802', 'system', 'module.enabled', '00000000-0000-0000-0000-000000000102', '2000-01-01 00:00:00+00', NULL, NULL);
 INSERT INTO public.platform_audit VALUES ('00000000-0000-0000-0000-000000000804', 'system', 'module.enabled', '00000000-0000-0000-0000-000000000104', '2000-01-01 00:00:00+00', NULL, NULL);
 INSERT INTO public.platform_audit VALUES ('00000000-0000-0000-0000-000000000803', 'system', 'module.enabled', '00000000-0000-0000-0000-000000000103', '2000-01-01 00:00:00+00', NULL, NULL);
 INSERT INTO public.platform_audit VALUES ('00000000-0000-0000-0000-000000000801', 'system', 'module.enabled', '00000000-0000-0000-0000-000000000101', '2000-01-01 00:00:00+00', NULL, NULL);
 
-
---
 -- Data for Name: platform_authentication_policy_lock; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_authentication_policy_lock VALUES (1);
 
-
---
--- Data for Name: platform_authority; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_bootstrap_password_change_requirement; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_branding_file; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_captcha_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_captcha_proof; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_captcha_settings; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_captcha_settings VALUES (1, 2, '00000000-0000-0000-0000-000000000902', false, 'IMAGE_TEXT', '', '', '', 5, '{}', 'system', 'CAPTCHA policy initialized.', '2000-01-01 00:00:00+00');
 
-
---
--- Data for Name: platform_content_policy_hit; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_dictionary; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_dictionary VALUES ('00000000-0000-0000-0000-000000000201', 'work_order_feedback_status', '工单反馈状态', true, 'FLAT', 'remark=TERMINAL marks handled states', 0);
 INSERT INTO public.platform_dictionary VALUES ('00000000-0000-0000-0000-000000000202', 'work_order_feedback_priority', '工单反馈优先级', true, 'FLAT', 'Work order feedback priorities', 0);
 INSERT INTO public.platform_dictionary VALUES ('00000000-0000-0000-0000-000000000203', 'work_order_feedback_default', '工单反馈默认配置', true, 'FLAT', 'value=setting key, label=setting value', 0);
 INSERT INTO public.platform_dictionary VALUES ('00000000-0000-0000-0000-000000000204', 'work_order_feedback_category', '工单反馈分类', true, 'FLAT', 'Stable category values are stored on feedback; edit labels and order, keep values unchanged.', 0);
 INSERT INTO public.platform_dictionary VALUES ('00000000-0000-0000-0000-000000000205', 'sensitive_word_category', '敏感词分类', true, 'FLAT', 'Labels organize sensitive words only; matching decisions do not depend on categories.', 0);
 
-
---
 -- Data for Name: platform_dictionary_item; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_dictionary_item VALUES ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000201', NULL, 'CLOSED', '已关闭', 40, true, 'TERMINAL', 0);
 INSERT INTO public.platform_dictionary_item VALUES ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000201', NULL, 'RESOLVED', '已解决', 30, true, 'TERMINAL', 0);
 INSERT INTO public.platform_dictionary_item VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000201', NULL, 'PROCESSING', '处理中', 20, true, '', 0);
@@ -2929,130 +2099,22 @@ INSERT INTO public.platform_dictionary_item VALUES ('00000000-0000-0000-0000-000
 INSERT INTO public.platform_dictionary_item VALUES ('cd7e626b-f100-3e3d-7da4-82af7be8bb14', '00000000-0000-0000-0000-000000000205', NULL, 'DEFAULT', '默认分类', 10, true, '', 0);
 INSERT INTO public.platform_dictionary_item VALUES ('907e8fe7-bba1-0992-4eee-d20876ba3964', '00000000-0000-0000-0000-000000000205', NULL, 'IMPORTED', '导入词', 20, true, '', 0);
 
-
---
--- Data for Name: platform_event_outbox; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_event_replay_approval; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_feedback; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_feedback_file; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_file_blob_chunk; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_global_authentication_policy; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_global_authentication_policy VALUES (1, 1, '00000000-0000-0000-0000-000000000901', '{PASSWORD,PASSKEY}', false, 'system', 'Initial authentication policy.', '2000-01-01 00:00:00+00');
 
-
---
--- Data for Name: platform_localization_entry; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_localization_locale; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.platform_localization_locale VALUES ('zh-CN', '简体中文', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('zh-TW', '繁體中文', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('en', 'English', 'en', 'zh-CN', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('ja', '日本語', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('ko', '한국어', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('fr', 'Français', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('es', 'Español', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-INSERT INTO public.platform_localization_locale VALUES ('de', 'Deutsch', 'en', 'en', true, true, 1, 'system', 'system', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00');
-
-
---
--- Data for Name: platform_localization_release; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_login_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_mail_delivery; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_mfa_offline_recovery_audit; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_mfa_recovery_request_rate; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_mfa_recovery_ticket; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_module_package; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_module_state; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_module_state VALUES ('00000000-0000-0000-0000-000000000101', 'audit-console', true, 1, '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_state VALUES ('00000000-0000-0000-0000-000000000102', 'feedback', true, 1, '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_state VALUES ('00000000-0000-0000-0000-000000000103', 'sensitive-words', true, 1, '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_state VALUES ('00000000-0000-0000-0000-000000000104', 'localization', true, 1, '2000-01-01 00:00:00+00');
 
-
---
 -- Data for Name: platform_module_revision; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_module_revision VALUES ('00000000-0000-0000-0000-000000000101', 1, true, 'system', 'Enable audit console in the platform baseline', '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_revision VALUES ('00000000-0000-0000-0000-000000000102', 1, true, 'system', 'Enable feedback utility in the platform baseline', '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_revision VALUES ('00000000-0000-0000-0000-000000000103', 1, true, 'system', 'Enable sensitive-word policy in the platform baseline', '2000-01-01 00:00:00+00');
 INSERT INTO public.platform_module_revision VALUES ('00000000-0000-0000-0000-000000000104', 1, true, 'system', 'Enable runtime localization in the platform baseline', '2000-01-01 00:00:00+00');
 
-
---
 -- Data for Name: platform_navigation_menu; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'home', 'home', '工作台', 'PAGE', 'home', '/dashboard/home', NULL, NULL, false, NULL, 10, true, true, false, 1, '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', NULL);
 INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'files', 'myFiles', '我的文件', 'PAGE', 'files', '/dashboard/files', NULL, NULL, false, NULL, 20, true, true, false, 1, '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', NULL);
 INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000000000038', '00000000-0000-0000-0000-000000000054', 'sensitive-words', 'sensitiveWords', '敏感词策略', 'PAGE', 'sensitive-words', '/dashboard/sensitive-words', NULL, 'platform:sensitive-words:read', true, 'sensitive-words', 30, true, true, false, 2, '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', NULL);
@@ -3101,53 +2163,7 @@ INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000
 INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000000000050', '00000000-0000-0000-0000-000000000054', 'files-all', 'allFiles', '全部文件', 'PAGE', 'files-all', '/dashboard/files-all', NULL, 'platform:files-all:access', true, NULL, 10, true, true, false, 2, '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', NULL);
 INSERT INTO public.platform_navigation_menu VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000062', 'notifications', 'notificationCenter', '通知中心', 'PAGE', 'notifications', '/dashboard/notifications', NULL, 'platform:notifications:access', true, NULL, 10, true, true, false, 3, '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', NULL);
 
-
---
--- Data for Name: platform_notification; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_organization; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_reauthentication_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_passkey_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_passkey_credential; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_password_change_requirement; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_password_reset; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_permission_legacy_mapping; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:users:read', 'platform:users:access');
 INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:users:read', 'platform:users:export');
 INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:users:read', 'platform:online-users:access');
@@ -3307,17 +2323,7 @@ INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:mfa:read
 INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:mfa:manage', 'platform:mfa:management-access');
 INSERT INTO public.platform_permission_legacy_mapping VALUES ('platform:mfa:manage', 'platform:mfa:management-read');
 
-
---
--- Data for Name: platform_permission_migration_archive; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_permission_projection_component; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_permission_projection_component VALUES ('platform:users:assign-roles', 'platform:__v50:users-assign-roles', true, true);
 INSERT INTO public.platform_permission_projection_component VALUES ('platform:users:assign-organizations', 'platform:__v50:users-assign-organizations', true, true);
 INSERT INTO public.platform_permission_projection_component VALUES ('platform:users:reset-password', 'platform:__v50:users-reset-password', true, true);
@@ -3333,11 +2339,7 @@ INSERT INTO public.platform_permission_projection_component VALUES ('platform:re
 INSERT INTO public.platform_permission_projection_component VALUES ('platform:mfa:management-reset', 'platform:__v50:mfa-reset-global', true, false);
 INSERT INTO public.platform_permission_projection_component VALUES ('platform:mfa:management-reset', 'platform:__v50:mfa-user-update-scope', false, true);
 
-
---
 -- Data for Name: platform_permission_retired_authority; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_permission_retired_authority VALUES ('platform:navigation:read');
 INSERT INTO public.platform_permission_retired_authority VALUES ('platform:roles:write');
 INSERT INTO public.platform_permission_retired_authority VALUES ('platform:mfa:read');
@@ -3371,112 +2373,15 @@ INSERT INTO public.platform_permission_retired_authority VALUES ('platform:notif
 INSERT INTO public.platform_permission_retired_authority VALUES ('platform:modules:write');
 INSERT INTO public.platform_permission_retired_authority VALUES ('platform:files:delete');
 
-
---
--- Data for Name: platform_plugin_artifact; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_plugin_bootstrap; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_plugin_graph_approval; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_plugin_installation; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_plugin_operation; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_plugin_runtime_node; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_profile_dictionary_selection; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_public_auth_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_public_auth_rate; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_rate_bucket; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_reauthentication_code_challenge; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_reauthentication_ticket; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_registration_completion; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_role; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_role (id, code, name, enabled, version, data_scope, file_quota_bytes_limit, file_quota_files_limit) VALUES
 ('00000000-0000-0000-0000-000000000052', 'admin', '管理员', true, 0, 'ALL', NULL, NULL),
 ('00000000-0000-0000-0000-000000000053', 'user', '普通用户', true, 0, 'SELF', NULL, NULL);
 
-
-
---
 -- Data for Name: platform_registration_policy; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_registration_policy VALUES (1, 1, false, '{}', '00000000-0000-0000-0000-000000000053', 'system', 'System initialized registration policy.', '2000-01-01 00:00:00+00');
 
-
---
--- Data for Name: platform_role_authentication_policy; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: platform_role_authority; Type: TABLE DATA; Schema: public; Owner: -
---
-
 INSERT INTO public.platform_role_authority (role_id, authority) VALUES
 ('00000000-0000-0000-0000-000000000052', 'platform:agreements:access'),
 ('00000000-0000-0000-0000-000000000052', 'platform:agreements:update'),
@@ -3627,122 +2532,11 @@ INSERT INTO public.platform_role_authority (role_id, authority) VALUES
 ('00000000-0000-0000-0000-000000000053', 'platform:feedback:create'),
 ('00000000-0000-0000-0000-000000000053', 'platform:feedback:read');
 
-
-
---
--- Data for Name: platform_role_preview_bootstrap_audit; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: spring_session; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_role_preview_context; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_role_preview_resource_ticket; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_second_factor_requirement; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_secret; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_sensitive_role_policy; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_sensitive_word; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_sensitive_word_revision; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.platform_sensitive_word_revision VALUES (true, 0);
-
-
---
--- Data for Name: platform_setting; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_setting_revision; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_sms_delivery; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_user_organization; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_user_role; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_wechat_attempt; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: platform_wechat_binding; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
 -- Data for Name: spring_session_attributes; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- PostgreSQL database dump complete
---
-
-
-
 -- Post-data constraints, indexes, triggers, and related objects.
 --
 -- PostgreSQL database dump
 --
-
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -3759,2170 +2553,689 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
---
--- Name: platform_account_agreement_acceptance platform_account_agreement_acceptance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_agreement_acceptance
     ADD CONSTRAINT platform_account_agreement_acceptance_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_account_agreement_acceptance platform_account_agreement_acceptance_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_agreement_acceptance
     ADD CONSTRAINT platform_account_agreement_acceptance_request_id_key UNIQUE (request_id);
 
-
---
--- Name: platform_account_agreement_acceptance platform_account_agreement_acceptance_user_snapshot_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_agreement_acceptance
     ADD CONSTRAINT platform_account_agreement_acceptance_user_snapshot_key UNIQUE (user_id, snapshot_id);
-
-
---
--- Name: platform_account_draft platform_account_draft_owner_id_draft_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_draft
     ADD CONSTRAINT platform_account_draft_owner_id_draft_key_key UNIQUE (owner_id, draft_key);
 
-
---
--- Name: platform_account_draft platform_account_draft_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_draft
     ADD CONSTRAINT platform_account_draft_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_account_email platform_account_email_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_email
     ADD CONSTRAINT platform_account_email_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_account_media platform_account_media_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_media
     ADD CONSTRAINT platform_account_media_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: platform_account_phone platform_account_phone_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_phone
     ADD CONSTRAINT platform_account_phone_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_agreement_snapshot platform_agreement_snapshot_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_agreement_snapshot
     ADD CONSTRAINT platform_agreement_snapshot_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_agreement_snapshot platform_agreement_snapshot_version_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_agreement_snapshot
     ADD CONSTRAINT platform_agreement_snapshot_version_key UNIQUE (version);
 
-
---
--- Name: platform_ai_conversation_share platform_ai_conversation_share_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_ai_conversation_share
-    ADD CONSTRAINT platform_ai_conversation_share_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_ai_conversation_share platform_ai_conversation_share_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_ai_conversation_share
-    ADD CONSTRAINT platform_ai_conversation_share_token_hash_key UNIQUE (token_hash);
-
-
---
--- Name: platform_ai_pending_action platform_ai_pending_action_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_ai_pending_action
-    ADD CONSTRAINT platform_ai_pending_action_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_ai_provider platform_ai_provider_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_ai_provider
-    ADD CONSTRAINT platform_ai_provider_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_audit platform_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_audit
     ADD CONSTRAINT platform_audit_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_authentication_policy_lock platform_authentication_policy_lock_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_authentication_policy_lock
     ADD CONSTRAINT platform_authentication_policy_lock_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_authority platform_authority_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_authority
     ADD CONSTRAINT platform_authority_pkey PRIMARY KEY (user_id, authority);
-
-
---
--- Name: platform_bootstrap_password_change_requirement platform_bootstrap_password_change_requirement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_bootstrap_password_change_requirement
     ADD CONSTRAINT platform_bootstrap_password_change_requirement_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_branding_file platform_branding_file_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_branding_file
     ADD CONSTRAINT platform_branding_file_pkey PRIMARY KEY (file_id);
-
-
---
--- Name: platform_captcha_challenge platform_captcha_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_captcha_challenge
     ADD CONSTRAINT platform_captcha_challenge_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_captcha_proof platform_captcha_proof_challenge_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_captcha_proof
     ADD CONSTRAINT platform_captcha_proof_challenge_id_key UNIQUE (challenge_id);
-
-
---
--- Name: platform_captcha_proof platform_captcha_proof_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_captcha_proof
     ADD CONSTRAINT platform_captcha_proof_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_captcha_settings platform_captcha_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_captcha_settings
     ADD CONSTRAINT platform_captcha_settings_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_content_policy_hit platform_content_policy_hit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_content_policy_hit
-    ADD CONSTRAINT platform_content_policy_hit_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_dictionary platform_dictionary_code_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_dictionary
     ADD CONSTRAINT platform_dictionary_code_key UNIQUE (code);
 
-
---
--- Name: platform_dictionary_item platform_dictionary_item_dictionary_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_dictionary_item
     ADD CONSTRAINT platform_dictionary_item_dictionary_id_id_key UNIQUE (dictionary_id, id);
-
-
---
--- Name: platform_dictionary_item platform_dictionary_item_dictionary_id_value_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_dictionary_item
     ADD CONSTRAINT platform_dictionary_item_dictionary_id_value_key UNIQUE (dictionary_id, value);
 
-
---
--- Name: platform_dictionary_item platform_dictionary_item_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_dictionary_item
     ADD CONSTRAINT platform_dictionary_item_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_dictionary platform_dictionary_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_dictionary
     ADD CONSTRAINT platform_dictionary_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_event_operation platform_event_operation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_event_operation
     ADD CONSTRAINT platform_event_operation_pkey PRIMARY KEY (operation_id);
-
-
---
--- Name: platform_event_outbox platform_event_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_event_outbox
     ADD CONSTRAINT platform_event_outbox_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_event_trace platform_event_trace_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_event_trace
     ADD CONSTRAINT platform_event_trace_pkey PRIMARY KEY (trace_sequence);
-
-
---
--- Name: platform_event_outbox platform_event_outbox_source_type_event_type_event_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_event_outbox
     ADD CONSTRAINT platform_event_outbox_source_type_event_type_event_key_key UNIQUE (source_type, event_type, event_key);
 
-
---
--- Name: platform_event_replay_approval platform_event_replay_approval_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_event_replay_approval
     ADD CONSTRAINT platform_event_replay_approval_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_feedback_file platform_feedback_file_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_feedback_file
     ADD CONSTRAINT platform_feedback_file_pkey PRIMARY KEY (feedback_id, file_id);
 
-
---
--- Name: platform_feedback platform_feedback_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_feedback
     ADD CONSTRAINT platform_feedback_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_file platform_file_avatar_target; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_file
     ADD CONSTRAINT platform_file_avatar_target UNIQUE (id, owner_id, state, media_type);
 
-
---
--- Name: platform_file_blob_chunk platform_file_blob_chunk_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_file_blob_chunk
     ADD CONSTRAINT platform_file_blob_chunk_pkey PRIMARY KEY (file_id, chunk_index);
-
-
---
--- Name: platform_file platform_file_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_file
     ADD CONSTRAINT platform_file_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_global_authentication_policy platform_global_authentication_policy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_global_authentication_policy
     ADD CONSTRAINT platform_global_authentication_policy_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_localization_entry platform_localization_entry_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_localization_entry
-    ADD CONSTRAINT platform_localization_entry_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_localization_locale platform_localization_locale_pk; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_localization_locale
-    ADD CONSTRAINT platform_localization_locale_pk PRIMARY KEY (locale_code);
-
-
---
--- Name: platform_localization_release platform_localization_release_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_localization_release
-    ADD CONSTRAINT platform_localization_release_pkey PRIMARY KEY (locale_code);
-
-
---
--- Name: platform_rate_bucket platform_login_bucket_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_rate_bucket
     ADD CONSTRAINT platform_login_bucket_pkey PRIMARY KEY (bucket_key);
 
-
---
--- Name: platform_login_challenge platform_login_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_login_challenge
     ADD CONSTRAINT platform_login_challenge_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_mail_delivery platform_mail_delivery_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_mail_delivery
     ADD CONSTRAINT platform_mail_delivery_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_mfa_offline_recovery_audit platform_mfa_offline_recovery_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_mfa_offline_recovery_audit
     ADD CONSTRAINT platform_mfa_offline_recovery_audit_pkey PRIMARY KEY (event_id);
-
-
---
--- Name: platform_mfa_recovery_request_rate platform_mfa_recovery_request_rate_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_mfa_recovery_request_rate
     ADD CONSTRAINT platform_mfa_recovery_request_rate_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_mfa_recovery_ticket platform_mfa_recovery_ticket_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_mfa_recovery_ticket
     ADD CONSTRAINT platform_mfa_recovery_ticket_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_module_package platform_module_package_identity_uq; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_module_package
     ADD CONSTRAINT platform_module_package_identity_uq UNIQUE (module_id, package_version, artifact_digest);
 
-
---
--- Name: platform_module_package platform_module_package_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_module_package
     ADD CONSTRAINT platform_module_package_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_module_revision platform_module_revision_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_module_revision
     ADD CONSTRAINT platform_module_revision_pkey PRIMARY KEY (module_state_id, version);
 
-
---
--- Name: platform_module_state platform_module_state_module_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_module_state
     ADD CONSTRAINT platform_module_state_module_id_key UNIQUE (module_id);
-
-
---
--- Name: platform_module_state platform_module_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_module_state
     ADD CONSTRAINT platform_module_state_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_navigation_menu platform_navigation_menu_menu_code_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_navigation_menu
     ADD CONSTRAINT platform_navigation_menu_menu_code_key UNIQUE (menu_code);
-
-
---
--- Name: platform_navigation_menu platform_navigation_menu_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_navigation_menu
     ADD CONSTRAINT platform_navigation_menu_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_notification platform_notification_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_notification
     ADD CONSTRAINT platform_notification_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_organization platform_organization_code_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_organization
     ADD CONSTRAINT platform_organization_code_key UNIQUE (code);
 
-
---
--- Name: platform_organization platform_organization_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_organization
     ADD CONSTRAINT platform_organization_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_passkey_challenge platform_passkey_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_passkey_challenge
     ADD CONSTRAINT platform_passkey_challenge_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_passkey_credential platform_passkey_credential_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_passkey_credential
     ADD CONSTRAINT platform_passkey_credential_id_key UNIQUE (credential_id);
-
-
---
--- Name: platform_passkey_credential platform_passkey_credential_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_passkey_credential
     ADD CONSTRAINT platform_passkey_credential_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_password_change_requirement platform_password_change_requirement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_password_change_requirement
     ADD CONSTRAINT platform_password_change_requirement_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: platform_password_reset platform_password_reset_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_password_reset
     ADD CONSTRAINT platform_password_reset_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_permission_legacy_mapping platform_permission_legacy_mapping_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_permission_legacy_mapping
     ADD CONSTRAINT platform_permission_legacy_mapping_pkey PRIMARY KEY (old_authority, new_authority);
-
-
---
--- Name: platform_permission_migration_archive platform_permission_migration_archive_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_permission_migration_archive
     ADD CONSTRAINT platform_permission_migration_archive_pkey PRIMARY KEY (source_authority, logical_authority, principal_kind, principal_id);
 
-
---
--- Name: platform_permission_projection_component platform_permission_projection_component_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_permission_projection_component
     ADD CONSTRAINT platform_permission_projection_component_pkey PRIMARY KEY (logical_authority, source_authority);
-
-
---
--- Name: platform_permission_projection_component platform_permission_projection_component_source_authority_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_permission_projection_component
     ADD CONSTRAINT platform_permission_projection_component_source_authority_key UNIQUE (source_authority);
 
-
---
--- Name: platform_permission_retired_authority platform_permission_retired_authority_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_permission_retired_authority
     ADD CONSTRAINT platform_permission_retired_authority_pkey PRIMARY KEY (authority);
-
-
---
--- Name: platform_plugin_artifact platform_plugin_artifact_module_id_version_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_plugin_artifact
     ADD CONSTRAINT platform_plugin_artifact_module_id_version_key UNIQUE (module_id, version);
 
-
---
--- Name: platform_plugin_artifact platform_plugin_artifact_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_plugin_artifact
     ADD CONSTRAINT platform_plugin_artifact_pkey PRIMARY KEY (digest);
-
-
---
--- Name: platform_plugin_bootstrap platform_plugin_bootstrap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_plugin_bootstrap
     ADD CONSTRAINT platform_plugin_bootstrap_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_plugin_graph_approval platform_plugin_graph_approval_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_plugin_graph_approval
     ADD CONSTRAINT platform_plugin_graph_approval_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_plugin_installation platform_plugin_installation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_plugin_installation
     ADD CONSTRAINT platform_plugin_installation_pkey PRIMARY KEY (module_id);
 
-
---
--- Name: platform_plugin_operation platform_plugin_operation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_plugin_operation
     ADD CONSTRAINT platform_plugin_operation_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_plugin_runtime_node platform_plugin_runtime_node_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_plugin_runtime_node
     ADD CONSTRAINT platform_plugin_runtime_node_pkey PRIMARY KEY (node_id);
 
-
---
--- Name: platform_profile_dictionary_selection platform_profile_dictionary_selection_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_profile_dictionary_selection
     ADD CONSTRAINT platform_profile_dictionary_selection_pkey PRIMARY KEY (user_id, field_key);
-
-
---
--- Name: platform_public_auth_challenge platform_public_auth_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_public_auth_challenge
     ADD CONSTRAINT platform_public_auth_challenge_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_public_auth_challenge platform_public_auth_challenge_proof_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_public_auth_challenge
     ADD CONSTRAINT platform_public_auth_challenge_proof_id_key UNIQUE (proof_id);
-
-
---
--- Name: platform_public_auth_rate platform_public_auth_rate_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_public_auth_rate
     ADD CONSTRAINT platform_public_auth_rate_pkey PRIMARY KEY (purpose, channel, rate_digest);
 
-
---
--- Name: platform_reauthentication_challenge platform_reauthentication_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_reauthentication_challenge
     ADD CONSTRAINT platform_reauthentication_challenge_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_reauthentication_code_challenge platform_reauthentication_code_challenge_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_reauthentication_code_challenge
     ADD CONSTRAINT platform_reauthentication_code_challenge_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_reauthentication_ticket platform_reauthentication_ticket_challenge_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_reauthentication_ticket
     ADD CONSTRAINT platform_reauthentication_ticket_challenge_id_key UNIQUE (challenge_id);
-
-
---
--- Name: platform_reauthentication_ticket platform_reauthentication_ticket_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_reauthentication_ticket
     ADD CONSTRAINT platform_reauthentication_ticket_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_registration_completion platform_registration_completion_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_registration_completion
     ADD CONSTRAINT platform_registration_completion_pkey PRIMARY KEY (request_id);
-
-
---
--- Name: platform_registration_policy platform_registration_policy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_registration_policy
     ADD CONSTRAINT platform_registration_policy_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_role_authentication_policy platform_role_authentication_policy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_authentication_policy
     ADD CONSTRAINT platform_role_authentication_policy_pkey PRIMARY KEY (role_id);
-
-
---
--- Name: platform_role_authority platform_role_authority_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_authority
     ADD CONSTRAINT platform_role_authority_pkey PRIMARY KEY (role_id, authority);
 
-
---
--- Name: platform_role platform_role_code_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role
     ADD CONSTRAINT platform_role_code_key UNIQUE (code);
-
-
---
--- Name: platform_role platform_role_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role
     ADD CONSTRAINT platform_role_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_role_preview_bootstrap_audit platform_role_preview_bootstrap_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_preview_bootstrap_audit
     ADD CONSTRAINT platform_role_preview_bootstrap_audit_pkey PRIMARY KEY (event_id);
-
-
---
--- Name: platform_role_preview_context platform_role_preview_context_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_preview_context
     ADD CONSTRAINT platform_role_preview_context_pkey PRIMARY KEY (session_primary_id);
 
-
---
--- Name: platform_role_preview_resource_ticket platform_role_preview_resource_ticket_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_preview_resource_ticket
     ADD CONSTRAINT platform_role_preview_resource_ticket_pkey PRIMARY KEY (ticket_id);
-
-
---
--- Name: platform_second_factor_requirement platform_second_factor_requirement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_second_factor_requirement
     ADD CONSTRAINT platform_second_factor_requirement_pkey PRIMARY KEY (user_id);
 
-
---
--- Name: platform_secret platform_secret_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_secret
     ADD CONSTRAINT platform_secret_pkey PRIMARY KEY (secret_context);
-
-
---
--- Name: platform_sensitive_role_policy platform_sensitive_role_policy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_sensitive_role_policy
-    ADD CONSTRAINT platform_sensitive_role_policy_pkey PRIMARY KEY (role_id);
-
-
---
--- Name: platform_sensitive_word platform_sensitive_word_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_sensitive_word
-    ADD CONSTRAINT platform_sensitive_word_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_sensitive_word_revision platform_sensitive_word_revision_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_sensitive_word_revision
-    ADD CONSTRAINT platform_sensitive_word_revision_pkey PRIMARY KEY (singleton);
-
-
---
--- Name: platform_setting platform_setting_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_setting
     ADD CONSTRAINT platform_setting_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_setting_revision platform_setting_revision_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_setting_revision
     ADD CONSTRAINT platform_setting_revision_pkey PRIMARY KEY (setting_id, version);
-
-
---
--- Name: platform_setting platform_setting_section_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_setting
     ADD CONSTRAINT platform_setting_section_key UNIQUE (section);
 
-
---
--- Name: platform_sms_delivery platform_sms_delivery_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_sms_delivery
     ADD CONSTRAINT platform_sms_delivery_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_user_organization platform_user_organization_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_user_organization
     ADD CONSTRAINT platform_user_organization_pkey PRIMARY KEY (user_id, organization_id);
 
-
---
--- Name: platform_user platform_user_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_user
     ADD CONSTRAINT platform_user_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_user_role platform_user_role_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_user_role
     ADD CONSTRAINT platform_user_role_pkey PRIMARY KEY (user_id, role_id);
 
-
---
--- Name: platform_user platform_user_username_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_user
     ADD CONSTRAINT platform_user_username_key UNIQUE (username);
-
-
---
--- Name: platform_wechat_attempt platform_wechat_attempt_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_wechat_attempt
     ADD CONSTRAINT platform_wechat_attempt_pkey PRIMARY KEY (id);
 
-
---
--- Name: platform_wechat_attempt platform_wechat_attempt_registration_proof_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_wechat_attempt
     ADD CONSTRAINT platform_wechat_attempt_registration_proof_id_key UNIQUE (registration_proof_id);
-
-
---
--- Name: platform_wechat_attempt platform_wechat_attempt_state_digest_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_wechat_attempt
     ADD CONSTRAINT platform_wechat_attempt_state_digest_key UNIQUE (state_digest);
 
-
---
--- Name: platform_wechat_binding platform_wechat_binding_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_wechat_binding
     ADD CONSTRAINT platform_wechat_binding_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: spring_session_attributes spring_session_attributes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.spring_session_attributes
     ADD CONSTRAINT spring_session_attributes_pkey PRIMARY KEY (session_primary_id, attribute_name);
 
-
---
--- Name: spring_session spring_session_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.spring_session
     ADD CONSTRAINT spring_session_pkey PRIMARY KEY (primary_id);
 
-
---
--- Name: platform_account_email_unique; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_account_email_unique ON public.platform_account_email USING btree (lower((email)::text)) WHERE (email IS NOT NULL);
-
-
---
--- Name: platform_account_media_avatar; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_account_media_avatar ON public.platform_account_media USING btree (avatar_file_id) WHERE (avatar_file_id IS NOT NULL);
 
-
---
--- Name: platform_account_phone_pending; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_account_phone_pending ON public.platform_account_phone USING btree (requested_at) WHERE (pending_phone IS NOT NULL);
-
-
---
--- Name: platform_account_phone_unique; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX platform_account_phone_unique ON public.platform_account_phone USING btree (phone) WHERE (phone IS NOT NULL);
 
-
---
--- Name: platform_ai_pending_action_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_ai_pending_action_expiry_idx ON public.platform_ai_pending_action USING btree (expires_at);
-
-
---
--- Name: platform_ai_provider_enabled_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_ai_provider_enabled_idx ON public.platform_ai_provider USING btree (enabled, provider_kind, name);
-
-
---
--- Name: platform_audit_account_sessions; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_audit_account_sessions ON public.platform_audit USING btree (actor, created_at DESC, id DESC) WHERE ((action)::text = 'session.revoke'::text);
-
-
---
--- Name: platform_audit_account_target; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_audit_account_target ON public.platform_audit USING btree (target_id, created_at DESC, id DESC) WHERE ((action)::text = ANY (ARRAY[('account.loginSucceeded'::character varying)::text, ('account.loginFailed'::character varying)::text, ('account.passwordChanged'::character varying)::text, ('account.passwordRecoveryRequested'::character varying)::text, ('account.passwordRecovered'::character varying)::text, ('account.passwordRecoveryFailed'::character varying)::text, ('account.emailVerificationRequested'::character varying)::text, ('account.emailVerified'::character varying)::text, ('account.emailVerificationFailed'::character varying)::text]));
 
-
---
--- Name: platform_audit_actor_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_audit_actor_idx ON public.platform_audit USING btree (actor, created_at DESC, id);
-
-
---
--- Name: platform_audit_created_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_audit_created_idx ON public.platform_audit USING btree (created_at DESC);
 
-
---
--- Name: platform_branding_file_pending_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_branding_file_pending_idx ON public.platform_branding_file USING btree (created_at, file_id) WHERE (published_at IS NULL);
-
-
---
--- Name: platform_captcha_challenge_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_captcha_challenge_expiry_idx ON public.platform_captcha_challenge USING btree (expires_at) WHERE ((state)::text = ANY ((ARRAY['PENDING'::character varying, 'VERIFYING'::character varying, 'VERIFIED'::character varying])::text[]));
 
-
---
--- Name: platform_captcha_challenge_session_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_captcha_challenge_session_idx ON public.platform_captcha_challenge USING btree (session_digest, action, created_at DESC);
-
-
---
--- Name: platform_captcha_one_active_challenge_per_action; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX platform_captcha_one_active_challenge_per_action ON public.platform_captcha_challenge USING btree (session_digest, action) WHERE ((state)::text = ANY ((ARRAY['PENDING'::character varying, 'VERIFYING'::character varying, 'VERIFIED'::character varying])::text[]));
 
-
---
--- Name: platform_captcha_proof_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_captcha_proof_expiry_idx ON public.platform_captcha_proof USING btree (expires_at) WHERE (consumed_at IS NULL);
-
-
---
--- Name: platform_content_policy_hit_recent; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_content_policy_hit_recent ON public.platform_content_policy_hit USING btree (created_at DESC, id);
-
-
---
--- Name: platform_dictionary_item_parent_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_dictionary_item_parent_idx ON public.platform_dictionary_item USING btree (dictionary_id, parent_id, sort_order, id);
 
-
---
--- Name: platform_event_outbox_created; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_event_outbox_created ON public.platform_event_outbox USING btree (created_at DESC, id DESC);
-
-
---
--- Name: platform_event_outbox_operation; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_event_outbox_operation ON public.platform_event_outbox USING btree (operation_id, created_at, id) WHERE (operation_id IS NOT NULL);
 
-
---
--- Name: platform_event_outbox_due; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_event_outbox_due ON public.platform_event_outbox USING btree (status, available_at, created_at, id) WHERE ((status)::text = 'PENDING'::text);
-
-
---
--- Name: platform_event_outbox_lease; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_event_outbox_lease ON public.platform_event_outbox USING btree (lease_until, updated_at, id) WHERE ((status)::text = 'PROCESSING'::text);
 
-
---
--- Name: platform_event_replay_approval_event; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_event_replay_approval_event ON public.platform_event_replay_approval USING btree (event_id, created_at DESC, id DESC);
-
-
---
--- Name: platform_event_operation_audit; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX platform_event_operation_audit ON public.platform_event_operation USING btree (audit_operation_id) WHERE (audit_operation_id IS NOT NULL);
 
-
---
--- Name: platform_event_trace_audit; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_event_trace_audit ON public.platform_event_trace USING btree (audit_operation_id, trace_sequence DESC) WHERE (audit_operation_id IS NOT NULL);
-
-
---
--- Name: platform_event_trace_event; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_event_trace_event ON public.platform_event_trace USING btree (event_id, trace_sequence);
 
-
---
--- Name: platform_feedback_category_recent; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_feedback_category_recent ON public.platform_feedback USING btree (category, created_at DESC, id DESC);
-
-
---
--- Name: platform_feedback_file_file; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_feedback_file_file ON public.platform_feedback_file USING btree (file_id);
 
-
---
--- Name: platform_feedback_owner_recent; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_feedback_owner_recent ON public.platform_feedback USING btree (owner_id, created_at DESC, id DESC);
-
-
---
--- Name: platform_feedback_recent; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_feedback_recent ON public.platform_feedback USING btree (created_at DESC, id DESC);
 
-
---
--- Name: platform_file_blob_chunk_retirement_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_file_blob_chunk_retirement_idx ON public.platform_file_blob_chunk USING btree (retire_after, file_id, chunk_index) WHERE (retire_after IS NOT NULL);
-
-
---
--- Name: platform_file_cleanup; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_file_cleanup ON public.platform_file USING btree (state, updated_at, id);
 
-
---
--- Name: platform_file_orphan_retention; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_file_orphan_retention ON public.platform_file USING btree (orphaned_at, id) WHERE ((owner_id IS NULL) AND ((state)::text = 'READY'::text));
-
-
---
--- Name: platform_file_owner_created; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_file_owner_created ON public.platform_file USING btree (owner_id, created_at DESC, id);
 
-
---
--- Name: platform_file_owner_trash; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_file_owner_trash ON public.platform_file USING btree (owner_id, trashed_at DESC, id) WHERE ((state)::text = 'TRASHED'::text);
-
-
---
--- Name: platform_file_trash_retention; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_file_trash_retention ON public.platform_file USING btree (trashed_at, id) WHERE ((state)::text = 'TRASHED'::text);
 
-
---
--- Name: platform_file_upload_expiry; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_file_upload_expiry ON public.platform_file USING btree (upload_expires_at, id) WHERE ((state)::text = 'UPLOADING'::text);
-
-
---
--- Name: platform_localization_entry_key_uq; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX platform_localization_entry_key_uq ON public.platform_localization_entry USING btree (message_key) WHERE (deleted = false);
-
-
---
--- Name: platform_localization_entry_list_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_localization_entry_list_idx ON public.platform_localization_entry USING btree (namespace, enabled, deleted, updated_at DESC, id);
-
-
---
--- Name: platform_localization_locale_list_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_localization_locale_list_idx ON public.platform_localization_locale USING btree (enabled, built_in, display_name, locale_code);
-
-
---
--- Name: platform_login_challenge_expiry; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_login_challenge_expiry ON public.platform_login_challenge USING btree (expires_at);
 
-
---
--- Name: platform_mail_leases; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_mail_leases ON public.platform_mail_delivery USING btree (lease_until) WHERE ((state)::text = ANY (ARRAY[('LEASED'::character varying)::text, ('SENDING'::character varying)::text]));
-
-
---
--- Name: platform_mail_pending; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_mail_pending ON public.platform_mail_delivery USING btree (available_at, created_at, id) WHERE ((state)::text = 'PENDING'::text);
 
-
---
--- Name: platform_mail_pending_expiry; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_mail_pending_expiry ON public.platform_mail_delivery USING btree (expires_at) WHERE ((state)::text = 'PENDING'::text);
-
-
---
--- Name: platform_mfa_offline_recovery_audit_target_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_mfa_offline_recovery_audit_target_idx ON public.platform_mfa_offline_recovery_audit USING btree (target_user_id, created_at DESC);
 
-
---
--- Name: platform_mfa_recovery_ticket_active_user_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_mfa_recovery_ticket_active_user_idx ON public.platform_mfa_recovery_ticket USING btree (user_id) WHERE ((consumed_at IS NULL) AND (revoked_at IS NULL));
-
-
---
--- Name: platform_mfa_recovery_ticket_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_mfa_recovery_ticket_expiry_idx ON public.platform_mfa_recovery_ticket USING btree (expires_at) WHERE ((consumed_at IS NULL) AND (revoked_at IS NULL));
 
-
---
--- Name: platform_module_package_active_uq; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_module_package_active_uq ON public.platform_module_package USING btree (module_id) WHERE ((status)::text = 'ACTIVE'::text);
-
-
---
--- Name: platform_module_package_lookup; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_module_package_lookup ON public.platform_module_package USING btree (module_id, status, created_at DESC, id DESC);
 
-
---
--- Name: platform_navigation_page_path_uq; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_navigation_page_path_uq ON public.platform_navigation_menu USING btree (path) WHERE ((deleted = false) AND ((menu_type)::text = 'PAGE'::text) AND (path IS NOT NULL));
-
-
---
--- Name: platform_navigation_page_section_uq; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX platform_navigation_page_section_uq ON public.platform_navigation_menu USING btree (section_key) WHERE ((deleted = false) AND ((menu_type)::text = 'PAGE'::text) AND (section_key IS NOT NULL));
 
-
---
--- Name: platform_navigation_parent_order_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_navigation_parent_order_idx ON public.platform_navigation_menu USING btree (parent_id, sort_order, id);
-
-
---
--- Name: platform_navigation_visible_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_navigation_visible_idx ON public.platform_navigation_menu USING btree (enabled, deleted, sort_order, id);
 
-
---
--- Name: platform_notification_dedupe; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_notification_dedupe ON public.platform_notification USING btree (recipient_id, dedupe_key);
-
-
---
--- Name: platform_notification_inbox; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_notification_inbox ON public.platform_notification USING btree (recipient_id, created_at DESC, id DESC);
 
-
---
--- Name: platform_notification_unread; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_notification_unread ON public.platform_notification USING btree (recipient_id, created_at DESC, id DESC) WHERE (read_at IS NULL);
-
-
---
--- Name: platform_organization_parent_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_organization_parent_idx ON public.platform_organization USING btree (parent_id);
 
-
---
--- Name: platform_organization_sort_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_organization_sort_idx ON public.platform_organization USING btree (parent_id, sort_no, code, id);
-
-
---
--- Name: platform_passkey_challenge_cleanup; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_passkey_challenge_cleanup ON public.platform_passkey_challenge USING btree (expires_at, id);
 
-
---
--- Name: platform_passkey_challenge_expiry; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_passkey_challenge_expiry ON public.platform_passkey_challenge USING btree (expires_at, id) WHERE (consumed_at IS NULL);
-
-
---
--- Name: platform_passkey_challenge_session_kind; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_passkey_challenge_session_kind ON public.platform_passkey_challenge USING btree (session_id, kind, expires_at, id);
 
-
---
--- Name: platform_passkey_credential_user; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_passkey_credential_user ON public.platform_passkey_credential USING btree (user_id, created_at DESC, id DESC);
-
-
---
--- Name: platform_plugin_operation_lease_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_plugin_operation_lease_idx ON public.platform_plugin_operation USING btree (lease_expires_at) WHERE ((status)::text = ANY ((ARRAY['QUEUED'::character varying, 'RUNNING'::character varying])::text[]));
 
-
---
--- Name: platform_plugin_runtime_node_heartbeat_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_plugin_runtime_node_heartbeat_idx ON public.platform_plugin_runtime_node USING btree (heartbeat_at);
-
-
---
--- Name: platform_profile_dictionary_selection_item; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_profile_dictionary_selection_item ON public.platform_profile_dictionary_selection USING btree (item_id);
 
-
---
--- Name: platform_public_auth_challenge_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_public_auth_challenge_expiry_idx ON public.platform_public_auth_challenge USING btree (expires_at) WHERE ((state)::text = ANY ((ARRAY['PENDING'::character varying, 'VERIFIED'::character varying])::text[]));
-
-
---
--- Name: platform_public_auth_challenge_session_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_public_auth_challenge_session_idx ON public.platform_public_auth_challenge USING btree (session_digest, purpose, created_at DESC);
 
-
---
--- Name: platform_public_auth_rate_cleanup_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_public_auth_rate_cleanup_idx ON public.platform_public_auth_rate USING btree (request_day);
-
-
---
--- Name: platform_rate_bucket_window_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_rate_bucket_window_idx ON public.platform_rate_bucket USING btree (window_start);
 
-
---
--- Name: platform_reauthentication_challenge_expiry; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_reauthentication_challenge_expiry ON public.platform_reauthentication_challenge USING btree (expires_at);
-
-
---
--- Name: platform_reauthentication_challenge_session; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_reauthentication_challenge_session ON public.platform_reauthentication_challenge USING btree (user_id, session_hash, created_at DESC);
 
-
---
--- Name: platform_reauthentication_cleanup_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_reauthentication_cleanup_idx ON public.platform_reauthentication_challenge USING btree (expires_at, id);
-
-
---
--- Name: platform_reauthentication_code_active_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX platform_reauthentication_code_active_idx ON public.platform_reauthentication_code_challenge USING btree (reauthentication_challenge_id) WHERE ((state)::text = 'PENDING'::text);
 
-
---
--- Name: platform_reauthentication_code_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_reauthentication_code_expiry_idx ON public.platform_reauthentication_code_challenge USING btree (expires_at) WHERE ((state)::text = 'PENDING'::text);
-
-
---
--- Name: platform_reauthentication_code_user_created_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_reauthentication_code_user_created_idx ON public.platform_reauthentication_code_challenge USING btree (user_id, created_at DESC);
 
-
---
--- Name: platform_reauthentication_one_pending_per_session_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_reauthentication_one_pending_per_session_idx ON public.platform_reauthentication_challenge USING btree (user_id, session_hash) WHERE ((state)::text = 'PENDING'::text);
-
-
---
--- Name: platform_reauthentication_ticket_expiry; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_reauthentication_ticket_expiry ON public.platform_reauthentication_ticket USING btree (expires_at);
 
-
---
--- Name: platform_registration_completion_cleanup_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_registration_completion_cleanup_idx ON public.platform_registration_completion USING btree (created_at);
-
-
---
--- Name: platform_role_auth_policy_revision; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_role_auth_policy_revision ON public.platform_role_authentication_policy USING btree (revision);
 
-
---
--- Name: platform_role_preview_bootstrap_audit_target_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_role_preview_bootstrap_audit_target_idx ON public.platform_role_preview_bootstrap_audit USING btree (target_user_id, created_at DESC);
-
-
---
--- Name: platform_role_preview_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_role_preview_expiry_idx ON public.platform_role_preview_context USING btree (expires_at, session_primary_id) WHERE ((state)::text = 'ACTIVE'::text);
 
-
---
--- Name: platform_role_preview_ticket_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_role_preview_ticket_expiry_idx ON public.platform_role_preview_resource_ticket USING btree (expires_at, ticket_id);
-
-
---
--- Name: platform_second_factor_requirement_sources; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_second_factor_requirement_sources ON public.platform_second_factor_requirement USING btree (user_id) WHERE (self_enabled OR recovery_pending);
 
-
---
--- Name: platform_sensitive_word_category_recent; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_sensitive_word_category_recent ON public.platform_sensitive_word USING btree (category, updated_at DESC, id) WHERE (deleted = false);
-
-
---
--- Name: platform_sensitive_word_enabled_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX platform_sensitive_word_enabled_idx ON public.platform_sensitive_word USING btree (enabled, deleted, updated_at DESC, id);
-
-
---
--- Name: platform_sensitive_word_normalized_uq; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX platform_sensitive_word_normalized_uq ON public.platform_sensitive_word USING btree (normalized_word) WHERE (deleted = false);
-
-
---
--- Name: platform_sms_leases; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_sms_leases ON public.platform_sms_delivery USING btree (lease_until, updated_at, id) WHERE ((state)::text = ANY (ARRAY[('LEASED'::character varying)::text, ('SENDING'::character varying)::text]));
-
-
---
--- Name: platform_sms_pending; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_sms_pending ON public.platform_sms_delivery USING btree (available_at, created_at, id) WHERE ((state)::text = 'PENDING'::text);
 
-
---
--- Name: platform_sms_pending_expiry; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_sms_pending_expiry ON public.platform_sms_delivery USING btree (expires_at) WHERE ((state)::text = 'PENDING'::text);
-
-
---
--- Name: platform_user_deleted_at_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_user_deleted_at_idx ON public.platform_user USING btree (deleted_at);
 
-
---
--- Name: platform_user_organization_org_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_user_organization_org_idx ON public.platform_user_organization USING btree (organization_id);
-
-
---
--- Name: platform_user_role_role_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_user_role_role_idx ON public.platform_user_role USING btree (role_id);
 
-
---
--- Name: platform_wechat_attempt_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX platform_wechat_attempt_expiry_idx ON public.platform_wechat_attempt USING btree (expires_at) WHERE ((attempt_state)::text = ANY ((ARRAY['PENDING'::character varying, 'CLAIMED'::character varying, 'READY'::character varying])::text[]));
-
-
---
--- Name: platform_wechat_attempt_session_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX platform_wechat_attempt_session_idx ON public.platform_wechat_attempt USING btree (session_digest, created_at DESC, id DESC);
 
-
---
--- Name: platform_wechat_binding_identity_key; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE UNIQUE INDEX platform_wechat_binding_identity_key ON public.platform_wechat_binding USING btree (app_id, open_id_digest) WHERE (open_id_digest IS NOT NULL);
-
-
---
--- Name: spring_session_ix1; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX spring_session_ix1 ON public.spring_session USING btree (session_id);
 
-
---
--- Name: spring_session_ix2; Type: INDEX; Schema: public; Owner: -
---
-
 CREATE INDEX spring_session_ix2 ON public.spring_session USING btree (expiry_time);
-
-
---
--- Name: spring_session_ix3; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX spring_session_ix3 ON public.spring_session USING btree (principal_name);
 
-
---
--- Name: platform_file platform_file_track_owner; Type: TRIGGER; Schema: public; Owner: -
---
-
 CREATE TRIGGER platform_file_track_owner BEFORE INSERT OR UPDATE OF owner_id ON public.platform_file FOR EACH ROW EXECUTE FUNCTION public.platform_file_track_owner();
-
-
---
--- Name: platform_sensitive_word platform_sensitive_word_revision_trigger; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER platform_sensitive_word_revision_trigger AFTER INSERT OR DELETE OR UPDATE ON public.platform_sensitive_word FOR EACH ROW EXECUTE FUNCTION public.platform_bump_sensitive_word_revision();
-
-
---
--- Name: platform_sensitive_word platform_sensitive_word_revision_truncate_trigger; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER platform_sensitive_word_revision_truncate_trigger AFTER TRUNCATE ON public.platform_sensitive_word FOR EACH STATEMENT EXECUTE FUNCTION public.platform_bump_sensitive_word_revision();
-
-
---
--- Name: platform_account_agreement_acceptance platform_account_agreement_acceptance_snapshot_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_agreement_acceptance
     ADD CONSTRAINT platform_account_agreement_acceptance_snapshot_id_fkey FOREIGN KEY (snapshot_id) REFERENCES public.platform_agreement_snapshot(id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_account_agreement_acceptance platform_account_agreement_acceptance_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_agreement_acceptance
     ADD CONSTRAINT platform_account_agreement_acceptance_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_account_draft platform_account_draft_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_draft
     ADD CONSTRAINT platform_account_draft_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_account_email platform_account_email_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_email
     ADD CONSTRAINT platform_account_email_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_account_media platform_account_media_avatar_file_id_user_id_file_state_m_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_media
     ADD CONSTRAINT platform_account_media_avatar_file_id_user_id_file_state_m_fkey FOREIGN KEY (avatar_file_id, user_id, file_state, media_type) REFERENCES public.platform_file(id, owner_id, state, media_type);
 
-
---
--- Name: platform_account_media platform_account_media_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_account_media
     ADD CONSTRAINT platform_account_media_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_account_phone platform_account_phone_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_account_phone
     ADD CONSTRAINT platform_account_phone_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_authority platform_authority_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_authority
     ADD CONSTRAINT platform_authority_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_bootstrap_password_change_requirement platform_bootstrap_password_change_requirement_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_bootstrap_password_change_requirement
     ADD CONSTRAINT platform_bootstrap_password_change_requirement_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_branding_file platform_branding_file_file_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_branding_file
     ADD CONSTRAINT platform_branding_file_file_id_fkey FOREIGN KEY (file_id) REFERENCES public.platform_file(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_captcha_proof platform_captcha_proof_challenge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_captcha_proof
     ADD CONSTRAINT platform_captcha_proof_challenge_id_fkey FOREIGN KEY (challenge_id) REFERENCES public.platform_captcha_challenge(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_dictionary_item platform_dictionary_item_dictionary_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_dictionary_item
     ADD CONSTRAINT platform_dictionary_item_dictionary_id_fkey FOREIGN KEY (dictionary_id) REFERENCES public.platform_dictionary(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_dictionary_item platform_dictionary_item_dictionary_id_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_dictionary_item
     ADD CONSTRAINT platform_dictionary_item_dictionary_id_parent_id_fkey FOREIGN KEY (dictionary_id, parent_id) REFERENCES public.platform_dictionary_item(dictionary_id, id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_event_replay_approval platform_event_replay_approval_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_event_replay_approval
     ADD CONSTRAINT platform_event_replay_approval_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.platform_event_outbox(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_event_outbox platform_event_outbox_operation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_event_outbox
     ADD CONSTRAINT platform_event_outbox_operation_id_fkey FOREIGN KEY (operation_id) REFERENCES public.platform_event_operation(operation_id) ON DELETE SET NULL;
 
-
---
--- Name: platform_event_trace platform_event_trace_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_event_trace
     ADD CONSTRAINT platform_event_trace_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.platform_event_outbox(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_feedback_file platform_feedback_file_feedback_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_feedback_file
     ADD CONSTRAINT platform_feedback_file_feedback_id_fkey FOREIGN KEY (feedback_id) REFERENCES public.platform_feedback(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_feedback_file platform_feedback_file_file_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_feedback_file
     ADD CONSTRAINT platform_feedback_file_file_id_fkey FOREIGN KEY (file_id) REFERENCES public.platform_file(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_feedback platform_feedback_handled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_feedback
     ADD CONSTRAINT platform_feedback_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES public.platform_user(id) ON DELETE SET NULL;
 
-
---
--- Name: platform_feedback platform_feedback_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_feedback
     ADD CONSTRAINT platform_feedback_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.platform_user(id) ON DELETE SET NULL;
-
-
---
--- Name: platform_file platform_file_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_file
     ADD CONSTRAINT platform_file_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.platform_user(id) ON DELETE SET NULL;
 
-
---
--- Name: platform_localization_locale platform_localization_locale_fallback_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_localization_locale
-    ADD CONSTRAINT platform_localization_locale_fallback_fk FOREIGN KEY (fallback_locale) REFERENCES public.platform_localization_locale(locale_code) DEFERRABLE INITIALLY DEFERRED;
-
-
---
--- Name: platform_localization_locale platform_localization_locale_source_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_localization_locale
-    ADD CONSTRAINT platform_localization_locale_source_fk FOREIGN KEY (source_locale) REFERENCES public.platform_localization_locale(locale_code) DEFERRABLE INITIALLY DEFERRED;
-
-
---
--- Name: platform_login_challenge platform_login_challenge_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_login_challenge
     ADD CONSTRAINT platform_login_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_mfa_offline_recovery_audit platform_mfa_offline_recovery_audit_target_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_mfa_offline_recovery_audit
     ADD CONSTRAINT platform_mfa_offline_recovery_audit_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES public.platform_user(id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_mfa_recovery_request_rate platform_mfa_recovery_request_rate_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_mfa_recovery_request_rate
     ADD CONSTRAINT platform_mfa_recovery_request_rate_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_mfa_recovery_ticket platform_mfa_recovery_ticket_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_mfa_recovery_ticket
     ADD CONSTRAINT platform_mfa_recovery_ticket_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_module_revision platform_module_revision_module_state_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_module_revision
     ADD CONSTRAINT platform_module_revision_module_state_id_fkey FOREIGN KEY (module_state_id) REFERENCES public.platform_module_state(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_navigation_menu platform_navigation_menu_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_navigation_menu
     ADD CONSTRAINT platform_navigation_menu_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.platform_navigation_menu(id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_notification platform_notification_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_notification
     ADD CONSTRAINT platform_notification_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.platform_event_outbox(id) ON DELETE SET NULL;
-
-
---
--- Name: platform_notification platform_notification_recipient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_notification
     ADD CONSTRAINT platform_notification_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_organization platform_organization_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_organization
     ADD CONSTRAINT platform_organization_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.platform_organization(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_passkey_challenge platform_passkey_challenge_reauthentication_challenge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_passkey_challenge
     ADD CONSTRAINT platform_passkey_challenge_reauthentication_challenge_id_fkey FOREIGN KEY (reauthentication_challenge_id) REFERENCES public.platform_reauthentication_challenge(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_passkey_challenge platform_passkey_challenge_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_passkey_challenge
     ADD CONSTRAINT platform_passkey_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_passkey_credential platform_passkey_credential_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_passkey_credential
     ADD CONSTRAINT platform_passkey_credential_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_password_change_requirement platform_password_change_requirement_issued_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_password_change_requirement
     ADD CONSTRAINT platform_password_change_requirement_issued_by_fkey FOREIGN KEY (issued_by) REFERENCES public.platform_user(id);
-
-
---
--- Name: platform_password_change_requirement platform_password_change_requirement_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_password_change_requirement
     ADD CONSTRAINT platform_password_change_requirement_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_password_reset platform_password_reset_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_password_reset
     ADD CONSTRAINT platform_password_reset_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_plugin_installation platform_plugin_installation_digest_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_plugin_installation
     ADD CONSTRAINT platform_plugin_installation_digest_fkey FOREIGN KEY (digest) REFERENCES public.platform_plugin_artifact(digest);
 
-
---
--- Name: platform_profile_dictionary_selection platform_profile_dictionary_selection_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_profile_dictionary_selection
     ADD CONSTRAINT platform_profile_dictionary_selection_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.platform_dictionary_item(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_profile_dictionary_selection platform_profile_dictionary_selection_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_profile_dictionary_selection
     ADD CONSTRAINT platform_profile_dictionary_selection_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_public_auth_challenge platform_public_auth_challenge_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_public_auth_challenge
     ADD CONSTRAINT platform_public_auth_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_reauthentication_challenge platform_reauthentication_challenge_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_reauthentication_challenge
     ADD CONSTRAINT platform_reauthentication_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_reauthentication_code_challenge platform_reauthentication_cod_reauthentication_challenge_i_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_reauthentication_code_challenge
     ADD CONSTRAINT platform_reauthentication_cod_reauthentication_challenge_i_fkey FOREIGN KEY (reauthentication_challenge_id) REFERENCES public.platform_reauthentication_challenge(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_reauthentication_code_challenge platform_reauthentication_code_challenge_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_reauthentication_code_challenge
     ADD CONSTRAINT platform_reauthentication_code_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_reauthentication_ticket platform_reauthentication_ticket_challenge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_reauthentication_ticket
     ADD CONSTRAINT platform_reauthentication_ticket_challenge_id_fkey FOREIGN KEY (challenge_id) REFERENCES public.platform_reauthentication_challenge(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_reauthentication_ticket platform_reauthentication_ticket_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_reauthentication_ticket
     ADD CONSTRAINT platform_reauthentication_ticket_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_registration_completion platform_registration_completion_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_registration_completion
     ADD CONSTRAINT platform_registration_completion_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_registration_completion platform_registration_completion_challenge_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_registration_completion
     ADD CONSTRAINT platform_registration_completion_challenge_id_fkey FOREIGN KEY (challenge_id) REFERENCES public.platform_public_auth_challenge(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_registration_completion platform_registration_completion_proof_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_registration_completion
     ADD CONSTRAINT platform_registration_completion_proof_fkey FOREIGN KEY (proof_id) REFERENCES public.platform_public_auth_challenge(proof_id) ON DELETE CASCADE;
-
-
---
--- Name: platform_registration_policy platform_registration_policy_default_role_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_registration_policy
     ADD CONSTRAINT platform_registration_policy_default_role_fkey FOREIGN KEY (default_role_id) REFERENCES public.platform_role(id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_role_authentication_policy platform_role_authentication_policy_role_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_authentication_policy
     ADD CONSTRAINT platform_role_authentication_policy_role_id_fkey FOREIGN KEY (role_id) REFERENCES public.platform_role(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_role_authority platform_role_authority_role_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_authority
     ADD CONSTRAINT platform_role_authority_role_id_fkey FOREIGN KEY (role_id) REFERENCES public.platform_role(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_role_preview_bootstrap_audit platform_role_preview_bootstrap_audit_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_preview_bootstrap_audit
     ADD CONSTRAINT platform_role_preview_bootstrap_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.platform_user(id);
-
-
---
--- Name: platform_role_preview_bootstrap_audit platform_role_preview_bootstrap_audit_target_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_preview_bootstrap_audit
     ADD CONSTRAINT platform_role_preview_bootstrap_audit_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES public.platform_user(id);
 
-
---
--- Name: platform_role_preview_context platform_role_preview_context_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_preview_context
     ADD CONSTRAINT platform_role_preview_context_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_role_preview_context platform_role_preview_context_session_primary_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_preview_context
     ADD CONSTRAINT platform_role_preview_context_session_primary_id_fkey FOREIGN KEY (session_primary_id) REFERENCES public.spring_session(primary_id) ON DELETE CASCADE;
 
-
---
--- Name: platform_role_preview_resource_ticket platform_role_preview_resource_ticket_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_role_preview_resource_ticket
     ADD CONSTRAINT platform_role_preview_resource_ticket_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_role_preview_resource_ticket platform_role_preview_resource_ticket_session_primary_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_role_preview_resource_ticket
     ADD CONSTRAINT platform_role_preview_resource_ticket_session_primary_id_fkey FOREIGN KEY (session_primary_id) REFERENCES public.spring_session(primary_id) ON DELETE CASCADE;
 
-
---
--- Name: platform_second_factor_requirement platform_second_factor_requirement_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_second_factor_requirement
     ADD CONSTRAINT platform_second_factor_requirement_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_sensitive_role_policy platform_sensitive_role_policy_role_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_sensitive_role_policy
-    ADD CONSTRAINT platform_sensitive_role_policy_role_id_fkey FOREIGN KEY (role_id) REFERENCES public.platform_role(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_setting_revision platform_setting_revision_setting_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_setting_revision
     ADD CONSTRAINT platform_setting_revision_setting_id_fkey FOREIGN KEY (setting_id) REFERENCES public.platform_setting(id) ON DELETE RESTRICT;
 
-
---
--- Name: platform_user_organization platform_user_organization_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_user_organization
     ADD CONSTRAINT platform_user_organization_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.platform_organization(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_user_organization platform_user_organization_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_user_organization
     ADD CONSTRAINT platform_user_organization_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_user_role platform_user_role_role_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_user_role
     ADD CONSTRAINT platform_user_role_role_id_fkey FOREIGN KEY (role_id) REFERENCES public.platform_role(id) ON DELETE RESTRICT;
-
-
---
--- Name: platform_user_role platform_user_role_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_user_role
     ADD CONSTRAINT platform_user_role_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_wechat_attempt platform_wechat_attempt_contact_proof_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_wechat_attempt
     ADD CONSTRAINT platform_wechat_attempt_contact_proof_id_fkey FOREIGN KEY (contact_proof_id) REFERENCES public.platform_public_auth_challenge(proof_id) ON DELETE CASCADE;
-
-
---
--- Name: platform_wechat_attempt platform_wechat_attempt_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_wechat_attempt
     ADD CONSTRAINT platform_wechat_attempt_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
 
-
---
--- Name: platform_wechat_binding platform_wechat_binding_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.platform_wechat_binding
     ADD CONSTRAINT platform_wechat_binding_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.platform_user(id) ON DELETE CASCADE;
-
-
---
--- Name: platform_setting_revision setting_revision_source; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.platform_setting_revision
     ADD CONSTRAINT setting_revision_source FOREIGN KEY (setting_id, source_version) REFERENCES public.platform_setting_revision(setting_id, version);
 
-
---
--- Name: spring_session_attributes spring_session_attributes_session_primary_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
 ALTER TABLE ONLY public.spring_session_attributes
     ADD CONSTRAINT spring_session_attributes_session_primary_id_fkey FOREIGN KEY (session_primary_id) REFERENCES public.spring_session(primary_id) ON DELETE CASCADE;
 
-
---
--- PostgreSQL database dump complete
---
+-- Lumira platform B52 core baseline complete

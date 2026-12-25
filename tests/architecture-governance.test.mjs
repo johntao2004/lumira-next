@@ -155,3 +155,43 @@ test('kubernetes and compose deployments enforce non-root, network isolation, an
   const capDropMatches = compose.match(/cap_drop:/g) || [];
   assert.ok(capDropMatches.length >= 4, 'compose.yml must drop Linux capabilities on server, office-worker, web, and edge');
 });
+
+test("database baseline isolates optional plugin tables and strips empty pg_dump data sections", () => {
+  const baseline = readFileSync(
+    path.join(ROOT, "backend/src/main/resources/db/migration/B52__platform_initialization.sql"),
+    "utf8",
+  );
+  const isolatedTables = [
+    "platform_ai_provider",
+    "platform_ai_conversation_share",
+    "platform_ai_pending_action",
+    "platform_localization_locale",
+    "platform_localization_entry",
+    "platform_localization_release",
+    "platform_sensitive_word",
+    "platform_sensitive_word_revision",
+    "platform_sensitive_role_policy",
+    "platform_content_policy_hit",
+  ];
+  for (const table of isolatedTables) {
+    assert.equal(
+      new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?public\\.${table}\\b`).test(baseline),
+      false,
+      `Host B52 baseline must not own optional plugin table ${table}`,
+    );
+  }
+  const emptyDataSections = baseline.match(/-- Data for Name: [^\n]+\n\s*-- Data for Name:/g) || [];
+  assert.equal(emptyDataSections.length, 0, "Host B52 baseline must not contain empty pg_dump TABLE DATA sections");
+
+  for (const [plugin, script, expectedTable] of [
+    ["ai", "V1__plugin_initialization.sql", "platform_ai_provider"],
+    ["localization", "V3__plugin_initialization.sql", "platform_localization_locale"],
+    ["sensitive-words", "V3__plugin_initialization.sql", "platform_sensitive_word"],
+  ]) {
+    const pluginSql = readFileSync(path.join(ROOT, `plugins/${plugin}/migrations/${script}`), "utf8");
+    const initJson = JSON.parse(readFileSync(path.join(ROOT, `plugins/${plugin}/migrations/initialization.json`), "utf8"));
+    assert.equal(initJson.pluginId, plugin);
+    assert.equal(initJson.script, script);
+    assert.match(pluginSql, new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?public\\.${expectedTable}\\b`));
+  }
+});

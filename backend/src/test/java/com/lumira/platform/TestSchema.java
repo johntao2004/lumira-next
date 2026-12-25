@@ -3,6 +3,9 @@ package com.lumira.platform;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,14 +19,14 @@ public final class TestSchema {
             "/db/migration/B52__platform_initialization.sql";
     private static final Pattern TABLE_PATTERN =
             Pattern.compile(
-                    "(?ms)^CREATE TABLE public\\.([A-Za-z_][A-Za-z0-9_$]*) \\((.*?)^\\);\\s*");
+                    "(?ms)^CREATE TABLE (?:IF NOT EXISTS )?public\\.([A-Za-z_][A-Za-z0-9_$]*) \\((.*?)^\\);\\s*");
     private static final Pattern CONSTRAINT_PATTERN =
             Pattern.compile(
-                    "(?ms)^ALTER TABLE ONLY public\\.([A-Za-z_][A-Za-z0-9_$]*)\\s+ADD"
+                    "(?ms)^\\s*ALTER TABLE ONLY public\\.([A-Za-z_][A-Za-z0-9_$]*)\\s+ADD"
                             + " (CONSTRAINT\\s+.*?);\\s*$");
     private static final Pattern INDEX_PATTERN =
             Pattern.compile(
-                    "(?ms)^CREATE (?:UNIQUE )?INDEX [^\\s]+ ON"
+                    "(?ms)^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?[^\\s]+ ON"
                             + " public\\.([A-Za-z_][A-Za-z0-9_$]*)\\b.*?;\\s*$");
     private static final Pattern LOCAL_CONSTRAINT_PATTERN =
             Pattern.compile("(?is)^CONSTRAINT\\s+[^\\s]+\\s+(?:PRIMARY KEY|UNIQUE|CHECK)\\b.*");
@@ -47,7 +50,7 @@ public final class TestSchema {
     public static String view(String name) {
         if (name == null || !name.matches("[A-Za-z_][A-Za-z0-9_$]*"))
             throw new IllegalArgumentException("Invalid platform baseline view name: " + name);
-        String source = readBaseline();
+        String source = readBaseline() + "\n" + readPluginMigrations();
         int start = source.indexOf("CREATE VIEW public." + name + " AS");
         if (start < 0)
             throw new IllegalArgumentException("Unknown platform baseline view: " + name);
@@ -285,6 +288,32 @@ public final class TestSchema {
         } catch (IOException error) {
             throw new UncheckedIOException("Cannot read platform initialization baseline", error);
         }
+    }
+
+    private static String readPluginMigrations() {
+        Path pluginsDir = Path.of("../plugins").toAbsolutePath().normalize();
+        if (!Files.isDirectory(pluginsDir)) {
+            pluginsDir = Path.of("plugins").toAbsolutePath().normalize();
+        }
+        if (!Files.isDirectory(pluginsDir)) return "";
+        StringBuilder combined = new StringBuilder();
+        try (Stream<Path> dirs = Files.list(pluginsDir)) {
+            for (Path plugin : dirs.sorted().toList()) {
+                Path migDir = plugin.resolve("migrations");
+                if (!Files.isDirectory(migDir)) continue;
+                try (Stream<Path> files = Files.list(migDir)) {
+                    for (Path sql : files.sorted().toList()) {
+                        String name = sql.getFileName().toString();
+                        if (name.endsWith("__plugin_initialization.sql")) {
+                            combined.append("\n").append(Files.readString(sql, StandardCharsets.UTF_8));
+                        }
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            return "";
+        }
+        return combined.toString();
     }
 
     private static String stripPublicQualifier(String statement) {

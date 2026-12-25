@@ -35,7 +35,6 @@ class DatabaseBaselineMigrationTest {
                     "platform_organization",
                     "platform_user_organization",
                     "platform_secret",
-                    "platform_ai_provider",
                     "platform_feedback",
                     "platform_feedback_file",
                     "platform_file",
@@ -43,7 +42,6 @@ class DatabaseBaselineMigrationTest {
                     "platform_event_outbox",
                     "platform_notification",
                     "platform_setting",
-                    "platform_sensitive_word",
                     "spring_session");
     private static final Map<String, String> STABLE_SEED_QUERIES =
             Map.ofEntries(
@@ -87,13 +85,6 @@ class DatabaseBaselineMigrationTest {
                                     + " public.platform_navigation_menu p ON p.id=m.parent_id ORDER BY"
                                     + " m.menu_code"),
                     Map.entry(
-                            "platform_localization_locale",
-                            "SELECT jsonb_build_object('locale_code',locale_code,"
-                                    + "'display_name',display_name,'source_locale',source_locale,"
-                                    + "'fallback_locale',fallback_locale,'built_in',built_in,"
-                                    + "'enabled',enabled,'version',version,'created_by',created_by,'updated_by',updated_by)::text"
-                                    + " FROM public.platform_localization_locale ORDER BY locale_code"),
-                    Map.entry(
                             "platform_authentication_policy_lock",
                             "SELECT jsonb_build_object('id',id)::text FROM"
                                     + " public.platform_authentication_policy_lock ORDER BY id"),
@@ -127,12 +118,6 @@ class DatabaseBaselineMigrationTest {
                                     + "'primary_app_id',primary_app_id,'accessible_app_id',accessible_app_id,"
                                     + "'timeout_seconds',timeout_seconds,'actions',actions,'updated_by',updated_by,'change_reason',change_reason)::text"
                                     + " FROM public.platform_captcha_settings ORDER BY id"),
-                    Map.entry(
-                            "platform_sensitive_word_revision",
-                            "SELECT"
-                                    + " jsonb_build_object('singleton',singleton,'revision',revision)::text"
-                                    + " FROM public.platform_sensitive_word_revision ORDER BY"
-                                    + " singleton"),
                     Map.entry(
                             "platform_permission_legacy_mapping",
                             "SELECT jsonb_build_object('old_authority',old_authority,"

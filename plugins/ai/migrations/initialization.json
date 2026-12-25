@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "pluginId": "ai",
+  "version": "1",
+  "script": "V1__plugin_initialization.sql",
+  "publishedMigrations": []
+}
