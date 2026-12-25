@@ -19,10 +19,10 @@ public final class PluginMigrationGrantGuard {
             Set.of(
                     "444b8d2194423d71e66b2aec6695bbc08e0a0a4c0fbf6c68171481bc35c6badf",
                     "181e616e3824cbedea74b0ea532e949c09f847af138b0f75f312503010b4cd5e",
-                    "d5a7010481e18b1edc24c961a8bcf024798903ad1dfdc60b20b402a936167d6f",
+                    "d250010a3253e6fe26e91733eee30190e3128987411608aefc17e76f8f5cd91d",
                     "3bc8baff4629ee2c650f0e894c1b9315f348cc5c0fa8df182edd1539d9086f2e",
-                    "0236e34ba123382c1bdd94664e9a37eae680581e03a4d7c9e8945927e1d6b7d3",
-                    "c6d276ac0c534f05080dfaa4c915582d18a7c018c69a7c7588463827720486a4",
+                    "6fb803ab57f05bbc85ce123bbc021762706764fd1f5978a227600fdd8f1fb22c",
+                    "61c89dbd927e9780bbd1a9a2780d759fa04a0dad15629ecfac0ec86483079e56",
                     "c5176b5e64682449b00cea4a0fbdae060b8329172b91c8421b1e55d40d428167");
 
     private static final Pattern GRANT_TABLE =
