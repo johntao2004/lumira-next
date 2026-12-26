@@ -3460,6 +3460,7 @@ public class PluginRuntime
                     case "site-console:agreements" -> "00000000-0000-0000-0000-000000000030";
                     case "site-console:maintenance" -> "00000000-0000-0000-0000-000000000032";
                     case "file-console:files-all" -> "00000000-0000-0000-0000-000000000050";
+                    case "file-retention:file-retention" -> "00000000-0000-0000-0000-000000000191";
                     case "ai:ai-console" -> "00000000-0000-0000-0000-000000000057";
                     case "ai:ai-models" -> "00000000-0000-0000-0000-000000000058";
                     case "directory:users" -> "00000000-0000-0000-0000-000000000022";
