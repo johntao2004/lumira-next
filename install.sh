@@ -704,6 +704,34 @@ else
     BUILD_EN="All 5 images already exist; skipping build and starting"
   fi
 
+  sync_db_roles() {
+    local sql_status=0
+    compose_exec exec -T database psql -v ON_ERROR_STOP=1 -U lumira_bootstrap -d lumira_next <<'SQL' >>"$INSTALL_LOG" 2>&1 || sql_status=$?
+\getenv app_password LUMIRA_DB_PASSWORD
+\getenv migration_password LUMIRA_DB_MIGRATION_PASSWORD
+SELECT format(
+  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lumira_migrator')
+       THEN 'ALTER ROLE lumira_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+       ELSE 'CREATE ROLE lumira_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+  END, :'migration_password') \gexec
+SELECT format(
+  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lumira_next')
+       THEN 'ALTER ROLE lumira_next LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+       ELSE 'CREATE ROLE lumira_next LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+  END, :'app_password') \gexec
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO lumira_migrator;
+GRANT USAGE ON SCHEMA public TO lumira_next;
+GRANT CONNECT, TEMPORARY ON DATABASE lumira_next TO lumira_next, lumira_migrator;
+ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lumira_next;
+ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lumira_next;
+SQL
+    if [ "$sql_status" -eq 0 ]; then
+      ok_log "数据库业务角色与密钥已同步 (lumira_migrator / lumira_next)" "Database roles & passwords synced (lumira_migrator / lumira_next)"
+    fi
+    return "$sql_status"
+  }
+
   dump_service_diagnostics() {
     local svc
     printf "\n%s--- 容器状态诊断 / Container Status ---%s\n" "${C_RED}${C_BOLD}" "${C_RESET}" >&2
@@ -723,6 +751,12 @@ else
     done
   }
 
+  # 先启动数据库并自动校验/同步角色密码（防止旧数据卷或非可执行 init 脚本导致认证失败）
+  if run_quiet_allow_fail "启动数据库并校验角色权限" "Starting database & syncing roles" "$INSTALL_LOG" \
+    $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --wait $BUILD_FLAG database; then
+    sync_db_roles || true
+  fi
+
   if ! run_quiet_allow_fail "$BUILD_ZH" "$BUILD_EN" "$INSTALL_LOG" \
     $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --remove-orphans $BUILD_FLAG; then
     info_log \
@@ -732,6 +766,8 @@ else
     ensure_proxy_subnet
     ensure_http_port_available
     HTTP_PORT="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
+    compose_exec up -d --wait $BUILD_FLAG database >>"$INSTALL_LOG" 2>&1 || true
+    sync_db_roles || true
     if ! run_quiet_allow_fail "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" "$INSTALL_LOG" \
       $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --remove-orphans $BUILD_FLAG; then
       tail_log "$INSTALL_LOG" 30

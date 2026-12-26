@@ -468,6 +468,37 @@ if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $H
     $BuildEn = "All 5 images already exist; skipping build and starting"
   }
 
+  function Sync-DbRoles {
+    $sql = @"
+\getenv app_password LUMIRA_DB_PASSWORD
+\getenv migration_password LUMIRA_DB_MIGRATION_PASSWORD
+SELECT format(
+  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lumira_migrator')
+       THEN 'ALTER ROLE lumira_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+       ELSE 'CREATE ROLE lumira_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+  END, :'migration_password') \gexec
+SELECT format(
+  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lumira_next')
+       THEN 'ALTER ROLE lumira_next LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+       ELSE 'CREATE ROLE lumira_next LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+  END, :'app_password') \gexec
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO lumira_migrator;
+GRANT USAGE ON SCHEMA public TO lumira_next;
+GRANT CONNECT, TEMPORARY ON DATABASE lumira_next TO lumira_next, lumira_migrator;
+ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lumira_next;
+ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lumira_next;
+"@
+    $sql | & docker compose -f $ComposeFile --env-file $EnvFile exec -T database psql -v ON_ERROR_STOP=1 -U lumira_bootstrap -d lumira_next *> $null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Ok "数据库业务角色与密钥已同步 (lumira_migrator / lumira_next)" "Database roles & passwords synced (lumira_migrator / lumira_next)"
+    }
+  }
+
+  $dbReady = Run-QuietAllowFail "启动数据库并校验角色权限" "Starting database & syncing roles" $InstallLog `
+    "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--wait", $BuildFlag, "database")
+  if ($dbReady) { Sync-DbRoles }
+
   $started = Run-QuietAllowFail $BuildZh $BuildEn $InstallLog `
     "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
   if (-not $started) {
@@ -478,6 +509,8 @@ if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $H
     Ensure-ProxySubnet $EnvFile
     Ensure-HttpPortAvailable $ComposeFile $EnvFile
     $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
+    & docker compose -f $ComposeFile --env-file $EnvFile up -d --wait $BuildFlag database *> $null
+    Sync-DbRoles
     $healed = Run-QuietAllowFail "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" $InstallLog `
       "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
     if (-not $healed) {
