@@ -8,6 +8,9 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "stop": "node scripts/stop.mjs",
+    "deploy:up": "bash install.sh",
+    "deploy:stop": "bash install.sh stop",
+    "deploy:status": "bash install.sh status",
     "check:java-format": "node scripts/check-java-format.mjs",
     "dev": "pnpm --dir apps/web dev",
     "build": "pnpm --dir apps/web build",

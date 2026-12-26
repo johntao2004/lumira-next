@@ -137,7 +137,7 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - 127.0.0.1:8010:8010
+      - ${LUMIRA_BIND_HOST:-127.0.0.1}:${LUMIRA_HTTP_PORT:-8010}:8010
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
