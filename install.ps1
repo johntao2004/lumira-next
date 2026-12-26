@@ -185,10 +185,72 @@ function New-RandomBase64([int]$Bytes) {
   return [System.Convert]::ToBase64String($buf)
 }
 
+function ConvertTo-UInt32Ip([string]$Ip) {
+  $parts = $Ip.Split('.')
+  return ([uint32]$parts[0] -shl 24) -bor ([uint32]$parts[1] -shl 16) -bor ([uint32]$parts[2] -shl 8) -bor ([uint32]$parts[3])
+}
+
+function Test-CidrOverlap([string]$Cidr1, [string]$Cidr2) {
+  if ($Cidr1 -notmatch '^\d+\.\d+\.\d+\.\d+/\d+$' -or $Cidr2 -notmatch '^\d+\.\d+\.\d+\.\d+/\d+$') { return $false }
+  $p1 = $Cidr1.Split('/'); $p2 = $Cidr2.Split('/')
+  $minMask = [Math]::Min([int]$p1[1], [int]$p2[1])
+  [uint32]$mask = if ($minMask -eq 0) { 0 } else { [uint32]::MaxValue -shl (32 - $minMask) }
+  return ((ConvertTo-UInt32Ip $p1[0]) -band $mask) -eq ((ConvertTo-UInt32Ip $p2[0]) -band $mask)
+}
+
+function Set-EnvValue([string]$EnvFile, [string]$Key, [string]$Value) {
+  $existing = @()
+  if (Test-Path $EnvFile) {
+    $existing = Get-Content -Path $EnvFile | Where-Object { $_ -notmatch "^$([regex]::Escape($Key))=" }
+  }
+  $existing += "$Key=$Value"
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($EnvFile, ($existing -join "`n") + "`n", $utf8NoBom)
+}
+
+function Ensure-ProxySubnet([string]$EnvFile) {
+  $currentSubnet = Read-EnvValue $EnvFile "LUMIRA_PROXY_SUBNET" "172.30.78.0/24"
+  $existingSubnets = @()
+  $netIds = (& docker network ls -q 2>$null)
+  if ($netIds) {
+    $inspectLines = & docker network inspect --format '{{.Name}}|{{range .IPAM.Config}}{{.Subnet}} {{end}}' @netIds 2>$null
+    foreach ($entry in $inspectLines) {
+      $pair = $entry.Split('|', 2)
+      if ($pair.Length -lt 2 -or $pair[0] -eq "lumira-next_proxy") { continue }
+      foreach ($sub in ($pair[1] -split '\s+')) {
+        if ($sub -match '^\d+\.\d+\.\d+\.\d+/\d+$') { $existingSubnets += $sub }
+      }
+    }
+  }
+  $conflict = $false
+  foreach ($sub in $existingSubnets) {
+    if (Test-CidrOverlap $currentSubnet $sub) { $conflict = $true; break }
+  }
+  if (-not $conflict) { return }
+
+  $candidates = @("172.31.78","172.31.79","10.89.78","10.89.79","10.89.80","10.178.78","10.178.79","192.168.178","192.168.179","192.168.180")
+  foreach ($prefix in $candidates) {
+    $cand = "$prefix.0/24"
+    $hit = $false
+    foreach ($sub in $existingSubnets) {
+      if (Test-CidrOverlap $cand $sub) { $hit = $true; break }
+    }
+    if (-not $hit) {
+      Set-EnvValue $EnvFile "LUMIRA_PROXY_SUBNET" "$prefix.0/24"
+      Set-EnvValue $EnvFile "LUMIRA_PROXY_POOL" "$prefix.128/25"
+      Set-EnvValue $EnvFile "LUMIRA_EDGE_ADDRESS" "$prefix.2"
+      Write-Info "检测到网段 $currentSubnet 与本机已有 Docker 网络冲突，已自动切换至 $prefix.0/24 / Subnet $currentSubnet overlapped; switched to $prefix.0/24"
+      return
+    }
+  }
+  Fail "未找到空闲的 Docker 子网，请在 deploy\.env 中手动设置 LUMIRA_PROXY_SUBNET / No free Docker subnet found."
+}
+
 function Ensure-EnvFile([string]$ProjectDir) {
   $envFile = Join-Path $ProjectDir "deploy\.env"
   if (Test-Path $envFile) {
     Write-Ok "保留已有密钥配置 / Keeping existing configuration: deploy\.env"
+    Ensure-ProxySubnet $envFile
     return
   }
 
@@ -212,6 +274,7 @@ function Ensure-EnvFile([string]$ProjectDir) {
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
   [System.IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n", $utf8NoBom)
   Write-Ok "已自动生成全套随机安全密钥 / Generated all security keys: deploy\.env"
+  Ensure-ProxySubnet $envFile
 }
 
 function Read-EnvValue([string]$EnvFile, [string]$Key, [string]$Fallback = "") {

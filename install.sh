@@ -300,10 +300,110 @@ rand_base64_32() {
   fi
 }
 
+ip_to_int() {
+  local IFS=.
+  local a b c d
+  read -r a b c d <<<"$1"
+  printf "%u" "$(( (a << 24) | (b << 16) | (c << 8) | d ))"
+}
+
+cidr_overlaps() {
+  local cidr1="$1"
+  local cidr2="$2"
+  local ip1="${cidr1%/*}" m1="${cidr1#*/}"
+  local ip2="${cidr2%/*}" m2="${cidr2#*/}"
+  case "$ip1" in *:*|"") return 1 ;; esac
+  case "$ip2" in *:*|"") return 1 ;; esac
+  local min_m="$m1"
+  if [ "$m2" -lt "$min_m" ]; then min_m="$m2"; fi
+  local mask=0
+  if [ "$min_m" -gt 0 ]; then
+    mask=$(( (0xFFFFFFFF << (32 - min_m)) & 0xFFFFFFFF ))
+  fi
+  local i1 i2
+  i1="$(ip_to_int "$ip1")"
+  i2="$(ip_to_int "$ip2")"
+  [ $(( i1 & mask )) -eq $(( i2 & mask )) ]
+}
+
+set_env_value() {
+  local env_file="$1"
+  local key="$2"
+  local value="$3"
+  local tmp_file="${env_file}.tmp.$$"
+  if [ -f "$env_file" ]; then
+    grep -v -E "^${key}=" "$env_file" >"$tmp_file" || true
+  else
+    : >"$tmp_file"
+  fi
+  printf "%s=%s\n" "$key" "$value" >>"$tmp_file"
+  mv "$tmp_file" "$env_file"
+  chmod 600 "$env_file" 2>/dev/null || true
+}
+
+ensure_proxy_subnet() {
+  local env_file="$PROJECT_DIR/deploy/.env"
+  local current_subnet
+  current_subnet="$(read_env_value "$env_file" "LUMIRA_PROXY_SUBNET" "172.30.78.0/24")"
+
+  # Collect IPv4 subnets of all existing Docker networks except lumira-next_proxy itself
+  local net_ids existing_subnets=""
+  net_ids="$($DOCKER_CMD network ls -q 2>/dev/null || true)"
+  if [ -n "$net_ids" ]; then
+    local line_entry net_name net_subs sub
+    while IFS= read -r line_entry; do
+      net_name="${line_entry%%|*}"
+      net_subs="${line_entry#*|}"
+      if [ "$net_name" = "lumira-next_proxy" ]; then
+        continue
+      fi
+      for sub in $net_subs; do
+        case "$sub" in
+          *.*/*) existing_subnets="${existing_subnets} ${sub}" ;;
+        esac
+      done
+    done < <($DOCKER_CMD network inspect --format '{{.Name}}|{{range .IPAM.Config}}{{.Subnet}} {{end}}' $net_ids 2>/dev/null || true)
+  fi
+
+  local conflict=0 sub
+  for sub in $existing_subnets; do
+    if cidr_overlaps "$current_subnet" "$sub"; then
+      conflict=1
+      break
+    fi
+  done
+
+  if [ "$conflict" -eq 0 ]; then
+    return 0
+  fi
+
+  local candidates="172.31.78 172.31.79 10.89.78 10.89.79 10.89.80 10.178.78 10.178.79 192.168.178 192.168.179 192.168.180"
+  local prefix cand_cidr
+  for prefix in $candidates; do
+    cand_cidr="${prefix}.0/24"
+    local hit=0
+    for sub in $existing_subnets; do
+      if cidr_overlaps "$cand_cidr" "$sub"; then
+        hit=1
+        break
+      fi
+    done
+    if [ "$hit" -eq 0 ]; then
+      set_env_value "$env_file" "LUMIRA_PROXY_SUBNET" "${prefix}.0/24"
+      set_env_value "$env_file" "LUMIRA_PROXY_POOL" "${prefix}.128/25"
+      set_env_value "$env_file" "LUMIRA_EDGE_ADDRESS" "${prefix}.2"
+      info_log "检测到网段 ${current_subnet} 与本机已有 Docker 网络冲突，已自动切换至 ${prefix}.0/24 / Subnet ${current_subnet} overlapped an existing Docker network; switched to ${prefix}.0/24"
+      return 0
+    fi
+  done
+  die "未找到空闲的 Docker 子网，请在 deploy/.env 中手动设置 LUMIRA_PROXY_SUBNET / No free Docker subnet found."
+}
+
 ensure_env_file() {
   local env_file="$PROJECT_DIR/deploy/.env"
   if [ -f "$env_file" ]; then
     ok_log "保留已有密钥配置 / Keeping existing configuration: deploy/.env"
+    ensure_proxy_subnet
     return
   fi
 
@@ -344,6 +444,7 @@ LUMIRA_OFFICE_WORKER_TOKEN=${worker_token}
 EOF
   chmod 600 "$env_file" 2>/dev/null || true
   ok_log "已自动生成全套随机安全密钥 / Generated all security keys: deploy/.env"
+  ensure_proxy_subnet
 }
 
 read_env_value() {
