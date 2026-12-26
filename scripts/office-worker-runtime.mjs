@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -43,19 +45,47 @@ function loadPrivateConfig(profile, defaults = {}) {
   return value;
 }
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    encoding: "utf8",
-    env: options.env ?? process.env,
-    stdio: options.stdio ?? "ignore",
-  });
-  if (result.error) throw new Error(`Unable to run ${command}: ${result.error.message}`);
-  if (result.status !== 0) {
-    const detail = options.stdio === "inherit" ? " See the command output above." : "";
-    throw new Error(`${command} exited with status ${result.status ?? "unknown"}.${detail}`);
+function readLogTail(logFile, lines = 25) {
+  try {
+    const content = readFileSync(logFile, "utf8").trim();
+    if (!content) return "";
+    return content.split(/\r?\n/).slice(-lines).join("\n");
+  } catch {
+    return "";
   }
-  return result.stdout?.trim() ?? "";
+}
+
+function run(command, args, options = {}) {
+  let fd = null;
+  let stdio = options.stdio ?? "ignore";
+  if (options.logFile) {
+    mkdirSync(path.dirname(options.logFile), { recursive: true });
+    fd = openSync(options.logFile, "a", 0o600);
+    stdio = ["ignore", fd, fd];
+  }
+  try {
+    const result = spawnSync(command, args, {
+      cwd: root,
+      encoding: "utf8",
+      env: options.env ?? process.env,
+      stdio,
+    });
+    if (result.error) throw new Error(`Unable to run ${command}: ${result.error.message}`);
+    if (result.status !== 0) {
+      if (options.logFile) {
+        const tail = readLogTail(options.logFile);
+        const relLog = path.relative(root, options.logFile);
+        throw new Error(
+          `${command} exited with status ${result.status ?? "unknown"} (log: ${relLog}).${tail ? `\n${tail}` : ""}`,
+        );
+      }
+      const detail = options.stdio === "inherit" ? " See the command output above." : "";
+      throw new Error(`${command} exited with status ${result.status ?? "unknown"}.${detail}`);
+    }
+    return result.stdout?.trim() ?? "";
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
 }
 
 function verifyWorkerContainers({
@@ -281,6 +311,8 @@ export async function startOfficeWorker({
   image = `lumira-office-worker:${ownerId}-${profile}`,
   externalNetwork = false,
   buildImage,
+  logFile = null,
+  onProgress = null,
 } = {}) {
   requireDocker();
   const { project } = paths(profile);
@@ -387,6 +419,7 @@ export async function startOfficeWorker({
       }
     }
   }
+  if (onProgress) onProgress({ building: shouldBuild, hostPort });
   run(
     "docker",
     [
@@ -397,7 +430,7 @@ export async function startOfficeWorker({
       "office-worker",
       "office-worker-ingress",
     ],
-    { env, stdio: "inherit" },
+    logFile ? { env, logFile } : { env, stdio: "inherit" },
   );
   const startedContainers = verifyWorkerContainers({
     compose,
@@ -443,7 +476,7 @@ export async function startOfficeWorker({
   return { url, token };
 }
 
-export async function stopOfficeWorker(profile = "local") {
+export async function stopOfficeWorker(profile = "local", { logFile = null } = {}) {
   const { project, config } = paths(profile);
   if (!existsSync(config)) return;
   const value = JSON.parse(readFileSync(config, "utf8"));
@@ -511,6 +544,6 @@ export async function stopOfficeWorker(profile = "local") {
     run(
       "docker",
       [...compose, "stop", "--timeout", "10", ...existingContainers.services],
-      { env: composeEnv, stdio: "inherit" },
+      logFile ? { env: composeEnv, logFile } : { env: composeEnv, stdio: "inherit" },
     );
 }
