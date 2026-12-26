@@ -409,7 +409,7 @@ ensure_proxy_subnet() {
     return 0
   fi
 
-  local candidates="172.31.78 172.31.79 10.89.78 10.89.79 10.89.80 10.178.78 10.178.79 192.168.178 192.168.179 192.168.180"
+  local candidates="10.178.78 10.178.79 10.179.78 10.180.78 10.89.78 10.89.79 192.168.178 192.168.179 192.168.180"
   local prefix cand_cidr
   for prefix in $candidates; do
     cand_cidr="${prefix}.0/24"
@@ -642,8 +642,8 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
       ok_log "重启完成: http://127.0.0.1:${PORT_VAL}/user/login" "Restart complete: http://127.0.0.1:${PORT_VAL}/user/login"
       exit 0
       ;;
-    reset|reset-all)
-      banner "彻底清空 Lumira 服务并重新安装" "Resetting All Lumira Services & Reinstalling"
+    clean|clean-all|reset|reset-all)
+      banner "彻底清空 Lumira 所有服务与数据" "Removing All Lumira Services & Data"
       if [ -f "$PROJECT_DIR/.runtime/processes.json" ] && [ -f "$PROJECT_DIR/scripts/stop.mjs" ] && command -v node >/dev/null 2>&1; then
         info_log "正在停止本地开发版服务..." "Stopping local dev scaffold..."
         (cd "$PROJECT_DIR" && node scripts/stop.mjs) >/dev/null 2>&1 || true
@@ -655,16 +655,17 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
       $DOCKER_CMD rm -f lumira-next-edge-1 lumira-next-web-1 lumira-next-server-1 lumira-next-office-worker-1 lumira-next-database-1 >/dev/null 2>&1 || true
       $DOCKER_CMD volume rm -f lumira-next_postgres_data lumira-next_files_data >/dev/null 2>&1 || true
       $DOCKER_CMD network rm lumira-next_proxy lumira-next_default lumira-next_office-internal >/dev/null 2>&1 || true
-      if [ "$ACTION" = "reset-all" ]; then
+      if [ "$ACTION" = "reset-all" ] || [ "$ACTION" = "clean-all" ]; then
         info_log "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
         $DOCKER_CMD rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge >/dev/null 2>&1 || true
       fi
       rm -f "$PROJECT_DIR/deploy/.env" "$PROJECT_DIR/.runtime/docker-install.log"
-      ok_log "旧服务、数据卷与密钥已全部清空，开始全新安装" "All previous services, volumes & keys removed; starting fresh install"
-      exec bash "$0" start
+      ok_log "已彻底清空所有 Lumira 容器、网络、数据卷与密钥配置（未自动重启）" "All Lumira containers, networks, volumes & keys removed (not restarted)"
+      info_log "如需重新安装启动，请运行: bash install.sh" "To install & start fresh, run: bash install.sh"
+      exit 0
       ;;
     *)
-      die "未知命令: ${ACTION}（支持: start | stop | restart | status | logs | reset | reset-all）" "Unknown action: ${ACTION} (supported: start | stop | restart | status | logs | reset | reset-all)"
+      die "未知命令: ${ACTION}（支持: start | stop | restart | status | logs | clean | clean-all）" "Unknown action: ${ACTION} (supported: start | stop | restart | status | logs | clean | clean-all)"
       ;;
   esac
 fi
@@ -772,10 +773,11 @@ SQL
     done
   }
 
-  # 先启动数据库并自动校验/同步角色密码（防止旧数据卷或非可执行 init 脚本导致认证失败）
+  # 先启动数据库并自动校验/同步角色密码；随后再校验一次 proxy 子网，避免与新建的 default 网络撞段
   if run_quiet_allow_fail "启动数据库并校验角色权限" "Starting database & syncing roles" "$INSTALL_LOG" \
     $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --wait $BUILD_FLAG database; then
     sync_db_roles || true
+    ensure_proxy_subnet
   fi
 
   if ! run_quiet_allow_fail "$BUILD_ZH" "$BUILD_EN" "$INSTALL_LOG" \
@@ -784,11 +786,11 @@ SQL
       "检测到启动异常，正在自动清理冲突网络与残留容器（保留数据卷）并重试..." \
       "Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
     compose_exec down --remove-orphans >>"$INSTALL_LOG" 2>&1 || true
-    ensure_proxy_subnet
     ensure_http_port_available
     HTTP_PORT="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
     compose_exec up -d --wait $BUILD_FLAG database >>"$INSTALL_LOG" 2>&1 || true
     sync_db_roles || true
+    ensure_proxy_subnet
     if ! run_quiet_allow_fail "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" "$INSTALL_LOG" \
       $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --remove-orphans $BUILD_FLAG; then
       tail_log "$INSTALL_LOG" 30

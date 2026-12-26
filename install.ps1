@@ -239,7 +239,7 @@ function Ensure-ProxySubnet([string]$EnvFile) {
   }
   if (-not $conflict) { return }
 
-  $candidates = @("172.31.78","172.31.79","10.89.78","10.89.79","10.89.80","10.178.78","10.178.79","192.168.178","192.168.179","192.168.180")
+  $candidates = @("10.178.78","10.178.79","10.179.78","10.180.78","10.89.78","10.89.79","192.168.178","192.168.179","192.168.180")
   foreach ($prefix in $candidates) {
     $cand = "$prefix.0/24"
     $hit = $false
@@ -407,8 +407,8 @@ if ($Action -notin @("start", "up")) {
       Write-Ok "重启完成: http://127.0.0.1:$portVal/user/login" "Restart complete: http://127.0.0.1:$portVal/user/login"
       exit 0
     }
-    { $_ -in @("reset", "reset-all") } {
-      Write-Banner "彻底清空 Lumira 服务并重新安装" "Resetting All Lumira Services & Reinstalling"
+    { $_ -in @("clean", "clean-all", "reset", "reset-all") } {
+      Write-Banner "彻底清空 Lumira 所有服务与数据" "Removing All Lumira Services & Data"
       Write-Info "正在删除所有 Lumira 容器、网络与数据卷..." "Removing all Lumira containers, networks & volumes..."
       if (Test-Path $envFile) {
         & docker compose -f $composeFile --env-file $envFile down -v --remove-orphans *> $null
@@ -416,17 +416,17 @@ if ($Action -notin @("start", "up")) {
       & docker rm -f lumira-next-edge-1 lumira-next-web-1 lumira-next-server-1 lumira-next-office-worker-1 lumira-next-database-1 *> $null
       & docker volume rm -f lumira-next_postgres_data lumira-next_files_data *> $null
       & docker network rm lumira-next_proxy lumira-next_default lumira-next_office-internal *> $null
-      if ($Action -eq "reset-all") {
+      if ($Action -in @("reset-all", "clean-all")) {
         Write-Info "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
         & docker rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge *> $null
       }
       Remove-Item -Path $envFile, (Join-Path $projectDir ".runtime\docker-install.log") -Force -ErrorAction SilentlyContinue
-      Write-Ok "旧服务、数据卷与密钥已全部清空，开始全新安装" "All previous services, volumes & keys removed; starting fresh install"
-      & $PSCommandPath "start"
-      exit $LASTEXITCODE
+      Write-Ok "已彻底清空所有 Lumira 容器、网络、数据卷与密钥配置（未自动重启）" "All Lumira containers, networks, volumes & keys removed (not restarted)"
+      Write-Info "如需重新安装启动，请运行: .\install.ps1" "To install & start fresh, run: .\install.ps1"
+      exit 0
     }
     default {
-      Fail "未知命令: $Action（支持: start | stop | restart | status | logs | reset | reset-all）" "Unknown action: $Action (supported: start | stop | restart | status | logs | reset | reset-all)"
+      Fail "未知命令: $Action（支持: start | stop | restart | status | logs | clean | clean-all）" "Unknown action: $Action (supported: start | stop | restart | status | logs | clean | clean-all)"
     }
   }
 }
@@ -515,7 +515,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT USAGE, 
 
   $dbReady = Run-QuietAllowFail "启动数据库并校验角色权限" "Starting database & syncing roles" $InstallLog `
     "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--wait", $BuildFlag, "database")
-  if ($dbReady) { Sync-DbRoles }
+  if ($dbReady) {
+    Sync-DbRoles
+    Ensure-ProxySubnet $EnvFile
+  }
 
   $started = Run-QuietAllowFail $BuildZh $BuildEn $InstallLog `
     "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
@@ -524,11 +527,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT USAGE, 
       "检测到启动异常，正在自动清理冲突网络与残留容器（保留数据卷）并重试..." `
       "Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
     & docker compose -f $ComposeFile --env-file $EnvFile down --remove-orphans *> $null
-    Ensure-ProxySubnet $EnvFile
     Ensure-HttpPortAvailable $ComposeFile $EnvFile
     $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
     & docker compose -f $ComposeFile --env-file $EnvFile up -d --wait $BuildFlag database *> $null
     Sync-DbRoles
+    Ensure-ProxySubnet $EnvFile
     $healed = Run-QuietAllowFail "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" $InstallLog `
       "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
     if (-not $healed) {
