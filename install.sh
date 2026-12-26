@@ -545,6 +545,110 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
   esac
 fi
 
+port_in_use() {
+  local port="$1"
+  if command -v nc >/dev/null 2>&1; then
+    nc -z 127.0.0.1 "$port" >/dev/null 2>&1
+    return $?
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -iTCP:"$port" -sTCP:LISTEN -P -n >/dev/null 2>&1
+    return $?
+  fi
+  (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1
+}
+
+all_images_exist() {
+  local img
+  for img in lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge; do
+    if ! $DOCKER_CMD image inspect "$img" >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+stack_is_healthy() {
+  local port="$1"
+  local running_count
+  running_count="$(compose_exec ps --status running --services 2>/dev/null | grep -cE '^(database|office-worker|server|web|edge)$' || true)"
+  if [ "$running_count" -lt 5 ]; then
+    return 1
+  fi
+  local code
+  code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://127.0.0.1:${port}/user/login" || true)"
+  [ "$code" = "200" ]
+}
+
+ensure_http_port_available() {
+  local env_file="$PROJECT_DIR/deploy/.env"
+  local port
+  port="$(read_env_value "$env_file" "LUMIRA_HTTP_PORT" "8010")"
+  local edge_running
+  edge_running="$(compose_exec ps --status running --services 2>/dev/null | grep -c '^edge$' || true)"
+  if [ "$edge_running" -ge 1 ]; then
+    return 0
+  fi
+  if ! port_in_use "$port"; then
+    return 0
+  fi
+
+  # If local dev scaffold is holding the port, stop it cleanly first
+  if [ -f "$PROJECT_DIR/.runtime/processes.json" ] && [ -f "$PROJECT_DIR/scripts/stop.mjs" ] && command -v node >/dev/null 2>&1; then
+    info_log "检测到本地开发版占用了端口 ${port}，正在自动停止本地开发版 / Local dev scaffold holds port ${port}; stopping it..."
+    (cd "$PROJECT_DIR" && node scripts/stop.mjs) >>"$INSTALL_LOG" 2>&1 || true
+    sleep 1
+    if ! port_in_use "$port"; then
+      ok_log "已释放端口 ${port} / Freed port ${port}"
+      return 0
+    fi
+  fi
+
+  # Otherwise switch to the next free port automatically
+  local cand
+  for cand in 8011 8012 8013 8014 8015 8016 8017 8018 8019 8020 8080 8081; do
+    if ! port_in_use "$cand"; then
+      set_env_value "$env_file" "LUMIRA_HTTP_PORT" "$cand"
+      info_log "检测到端口 ${port} 被其他程序占用，已自动切换至空闲端口 ${cand} / Port ${port} is occupied; automatically switched to ${cand}"
+      return 0
+    fi
+  done
+}
+
+run_quiet_allow_fail() {
+  local zh="$1"
+  local en="$2"
+  local log_file="$3"
+  shift 3
+
+  mkdir -p "$(dirname "$log_file")"
+  info_log "${zh} / ${en}..."
+  local step_ts
+  step_ts="$(date +%s)"
+
+  "$@" >>"$log_file" 2>&1 &
+  local cmd_pid=$!
+  local ticks=0
+  while kill -0 "$cmd_pid" 2>/dev/null; do
+    sleep 2
+    ticks=$((ticks + 2))
+    if [ $((ticks % 16)) -eq 0 ]; then
+      dim_log "...仍在执行中，已耗时 ${ticks}s / Still working (${ticks}s)..."
+    fi
+  done
+
+  set +e
+  wait "$cmd_pid"
+  local status=$?
+  set -e
+
+  if [ "$status" -eq 0 ]; then
+    ok_log "${zh}完成 / ${en} done ($(elapsed_since "$step_ts"))"
+    return 0
+  fi
+  return "$status"
+}
+
 # Main one-click install & start flow
 BOOTSTRAP_LOG="${TMPDIR:-/tmp}/lumira-install.log"
 : >"$BOOTSTRAP_LOG"
@@ -562,37 +666,63 @@ INSTALL_LOG="$PROJECT_DIR/.runtime/docker-install.log"
 mkdir -p "$PROJECT_DIR/.runtime"
 : >"$INSTALL_LOG"
 
-step_log "3/5" "校验并生成安全密钥 / Checking & generating security keys..."
+step_log "3/5" "校验安全密钥与网络端口 / Checking security keys, subnet & port..."
 ensure_env_file
-
-step_log "4/5" "启动全部 5 个容器服务 / Building & starting all 5 Docker services..."
-printf "%s  服务顺序 / Startup order:%s\n" "${C_DIM}" "${C_RESET}"
-printf "%s    1. database      (PostgreSQL 18.6 数据库)%s\n" "${C_DIM}" "${C_RESET}"
-printf "%s    2. office-worker (LibreOffice 无网隔离文档预览)%s\n" "${C_DIM}" "${C_RESET}"
-printf "%s    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)%s\n" "${C_DIM}" "${C_RESET}"
-printf "%s    4. web           (Umi 前端静态应用)%s\n" "${C_DIM}" "${C_RESET}"
-printf "%s    5. edge          (Caddy 统一入口网关)%s\n" "${C_DIM}" "${C_RESET}"
-
-BUILD_FLAG="--build"
-if [ "${LUMIRA_NO_BUILD:-0}" = "1" ]; then
-  BUILD_FLAG="--no-build"
-fi
-
-if $DOCKER_CMD image inspect lumira-database:18.6 >/dev/null 2>&1; then
-  run_quiet "正在启动全部 5 个容器" "Starting all 5 containers" "$INSTALL_LOG" \
-    $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d $BUILD_FLAG
-else
-  run_quiet "首次构建并启动全部 5 个容器（仅首次约 3–6 分钟，后续启动仅需数秒）" "First-time build & start of all 5 containers (~3–6 min first run; seconds thereafter)" "$INSTALL_LOG" \
-    $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d $BUILD_FLAG
-fi
-
 HTTP_PORT="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
+
+ALREADY_HEALTHY=0
+if [ "${LUMIRA_REBUILD:-0}" != "1" ] && stack_is_healthy "$HTTP_PORT"; then
+  ALREADY_HEALTHY=1
+fi
+
+if [ "$ALREADY_HEALTHY" -eq 1 ]; then
+  step_log "4/5" "检查服务状态 / Checking running services..."
+  ok_log "全部 5 个服务已在健康运行，跳过重建与重启 / All 5 services are already running & healthy; skipped rebuild"
+  step_log "5/5" "健康检查 / Health check..."
+  ok_log "控制台与接口响应正常 / Console & API responding normally"
+else
+  ensure_http_port_available
+  HTTP_PORT="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
+
+  step_log "4/5" "启动全部 5 个容器服务 / Starting all 5 Docker services..."
+  printf "%s  服务顺序 / Startup order:%s\n" "${C_DIM}" "${C_RESET}"
+  printf "%s    1. database      (PostgreSQL 18.6 数据库)%s\n" "${C_DIM}" "${C_RESET}"
+  printf "%s    2. office-worker (LibreOffice 无网隔离文档预览)%s\n" "${C_DIM}" "${C_RESET}"
+  printf "%s    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)%s\n" "${C_DIM}" "${C_RESET}"
+  printf "%s    4. web           (Umi 前端静态应用)%s\n" "${C_DIM}" "${C_RESET}"
+  printf "%s    5. edge          (Caddy 统一入口网关)%s\n" "${C_DIM}" "${C_RESET}"
+
+  BUILD_FLAG="--build"
+  BUILD_ZH="首次构建并启动全部 5 个容器（仅首次约 3–6 分钟，后续启动仅需数秒）"
+  BUILD_EN="First-time build & start of all 5 containers (~3–6 min first run; seconds thereafter)"
+  if [ "${LUMIRA_NO_BUILD:-0}" = "1" ]; then
+    BUILD_FLAG="--no-build"
+    BUILD_ZH="跳过编译，直接启动全部 5 个容器"
+    BUILD_EN="Skipping build; starting all 5 containers"
+  elif [ "${LUMIRA_REBUILD:-0}" != "1" ] && all_images_exist; then
+    BUILD_FLAG="--no-build"
+    BUILD_ZH="检测到 5 个镜像已就绪，跳过编译直接启动"
+    BUILD_EN="All 5 images already exist; skipping build and starting"
+  fi
+
+  if ! run_quiet_allow_fail "$BUILD_ZH" "$BUILD_EN" "$INSTALL_LOG" \
+    $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --remove-orphans $BUILD_FLAG; then
+    info_log "检测到启动异常，正在自动清理冲突网络/残留容器（保留数据卷）并重试 / Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
+    compose_exec down --remove-orphans >>"$INSTALL_LOG" 2>&1 || true
+    ensure_proxy_subnet
+    ensure_http_port_available
+    HTTP_PORT="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
+    run_quiet "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" "$INSTALL_LOG" \
+      $DOCKER_CMD compose -f "$PROJECT_DIR/deploy/compose.yml" --env-file "$PROJECT_DIR/deploy/.env" up -d --remove-orphans $BUILD_FLAG
+  fi
+
+  step_log "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
+  wait_for_ready "$HTTP_PORT"
+fi
+
 BIND_HOST="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_BIND_HOST" "127.0.0.1")"
 ADMIN_PASS="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_BOOTSTRAP_PASSWORD" "")"
 SERVER_IP="$(detect_server_ip)"
-
-step_log "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
-wait_for_ready "$HTTP_PORT"
 
 banner "Lumira 部署并启动成功 / Lumira is Ready ($(elapsed_since "$START_TS"))"
 printf "  本机访问 / Local URL     : %shttp://127.0.0.1:%s/user/login%s  %s(端口 / Port: %s)%s\n" \

@@ -86,13 +86,46 @@ await withLocalRuntimeLock(root, "start", async () => {
     }
   };
 
-  if (
-    existsSync(stateFile) &&
-    JSON.parse(readFileSync(stateFile)).some((p) => alive(p.pid))
-  ) {
-    throw new Error(
-      "Lumira 服务已在运行，请先执行 pnpm stop / Scaffold is already running. Run \"pnpm stop\" first.",
-    );
+  async function isHttpOk(url) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return response.status === 200;
+    } catch {
+      return false;
+    }
+  }
+
+  if (existsSync(stateFile)) {
+    const existing = JSON.parse(readFileSync(stateFile));
+    const liveExisting = existing.filter((p) => alive(p.pid));
+    if (liveExisting.length > 0) {
+      const [backendHealthy, webHealthy] = await Promise.all([
+        isHttpOk(`http://127.0.0.1:${backendPort}/actuator/health/readiness`),
+        isHttpOk(`http://127.0.0.1:${frontendPort}/user/login`),
+      ]);
+      if (backendHealthy && webHealthy) {
+        const webLoginUrl = `http://127.0.0.1:${frontendPort}/user/login`;
+        const backendUrl = `http://127.0.0.1:${backendPort}`;
+        console.log(`\n${cyanBold(line)}`);
+        console.log(cyanBold("  Lumira 本地服务已在运行 / Lumira is Already Running"));
+        console.log(cyanBold(line));
+        ok("检测到后端与前端均健康在线，已自动跳过重复启动 / Backend & web console are healthy; skipped restart");
+        console.log(`  前端控制台 / Web Console : ${cyanBold(webLoginUrl)}  ${green(`(端口 / Port: ${frontendPort})`)}`);
+        console.log(`  后端接口   / Backend API : ${cyan(backendUrl)}  ${green(`(端口 / Port: ${backendPort})`)}`);
+        console.log(`  数据库     / PostgreSQL  : ${dim(summarizeDatabaseUrl(config.LUMIRA_DB_URL))}`);
+        console.log(`  停止服务   / Stop        : ${cyan("pnpm stop")}`);
+        console.log(`${cyanBold(line)}\n`);
+        console.log(`Lumira scaffold ready: ${webLoginUrl}`);
+        return;
+      }
+      info("检测到残留或异常进程，正在自动清理后重新启动 / Stale or unhealthy processes detected; auto-healing...");
+      for (const p of liveExisting) {
+        try {
+          process.kill(-p.pid, "SIGTERM");
+        } catch {}
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   }
 
   for (const port of [frontendPort, backendPort]) {

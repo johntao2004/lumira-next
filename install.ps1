@@ -357,6 +357,76 @@ if ($Action -notin @("start", "up")) {
   }
 }
 
+function Test-PortInUse([int]$Port) {
+  try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $iar = $client.BeginConnect("127.0.0.1", $Port, $null, $null)
+    $ok = $iar.AsyncWaitHandle.WaitOne(300, $false)
+    if ($ok -and $client.Connected) { $client.Close(); return $true }
+    $client.Close()
+    return $false
+  } catch { return $false }
+}
+
+function Test-AllImagesExist {
+  foreach ($img in @("lumira-database:18.6","lumira-next-office-worker","lumira-next-server","lumira-next-web","lumira-next-edge")) {
+    & docker image inspect $img *> $null
+    if ($LASTEXITCODE -ne 0) { return $false }
+  }
+  return $true
+}
+
+function Test-StackHealthy([string]$ComposeFile, [string]$EnvFile, [string]$Port) {
+  $running = (& docker compose -f $ComposeFile --env-file $EnvFile ps --status running --services 2>$null)
+  $matched = @($running | Where-Object { $_ -in @("database","office-worker","server","web","edge") })
+  if ($matched.Count -lt 5) { return $false }
+  try {
+    $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/user/login" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+    return $resp.StatusCode -eq 200
+  } catch { return $false }
+}
+
+function Ensure-HttpPortAvailable([string]$ComposeFile, [string]$EnvFile) {
+  $port = [int](Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010")
+  $running = (& docker compose -f $ComposeFile --env-file $EnvFile ps --status running --services 2>$null)
+  if ($running -contains "edge") { return }
+  if (-not (Test-PortInUse $port)) { return }
+  foreach ($cand in @(8011,8012,8013,8014,8015,8016,8017,8018,8019,8020,8080,8081)) {
+    if (-not (Test-PortInUse $cand)) {
+      Set-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "$cand"
+      Write-Info "检测到端口 $port 被其他程序占用，已自动切换至空闲端口 $cand / Port $port is occupied; automatically switched to $cand"
+      return
+    }
+  }
+}
+
+function Run-QuietAllowFail([string]$Zh, [string]$En, [string]$LogFile, [string]$Exe, [string[]]$Arguments) {
+  $dir = Split-Path -Parent $LogFile
+  if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  Write-Info "$Zh / $En..."
+  $stepStart = Get-Date
+  $errFile = "$LogFile.err"
+  $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
+    -RedirectStandardOutput $LogFile -RedirectStandardError $errFile
+  $ticks = 0
+  while (-not $proc.HasExited) {
+    Start-Sleep -Seconds 2
+    $ticks += 2
+    if ($ticks % 16 -eq 0) {
+      Write-Dim "...仍在执行中，已耗时 ${ticks}s / Still working (${ticks}s)..."
+    }
+  }
+  if (Test-Path $errFile) {
+    Get-Content -Path $errFile -ErrorAction SilentlyContinue | Add-Content -Path $LogFile -Encoding UTF8
+    Remove-Item -Path $errFile -Force -ErrorAction SilentlyContinue
+  }
+  if ($proc.ExitCode -eq 0) {
+    Write-Ok "${Zh}完成 / ${En} done ($(Elapsed-Sec $stepStart))"
+    return $true
+  }
+  return $false
+}
+
 # Main one-click install & start flow
 $BootstrapLog = Join-Path $env:TEMP "lumira-install.log"
 Set-Content -Path $BootstrapLog -Value "" -Encoding UTF8
@@ -375,35 +445,60 @@ if (-not (Test-Path $RuntimeDir)) { New-Item -ItemType Directory -Path $RuntimeD
 $InstallLog = Join-Path $RuntimeDir "docker-install.log"
 Set-Content -Path $InstallLog -Value "" -Encoding UTF8
 
-Write-Step "3/5" "校验并生成安全密钥 / Checking & generating security keys..."
+Write-Step "3/5" "校验安全密钥与网络端口 / Checking security keys, subnet & port..."
 Ensure-EnvFile $ProjectDir
-
-Write-Step "4/5" "启动全部 5 个容器服务 / Building & starting all 5 Docker services..."
-Write-Host "  服务顺序 / Startup order:" -ForegroundColor DarkGray
-Write-Host "    1. database      (PostgreSQL 18.6 数据库)" -ForegroundColor DarkGray
-Write-Host "    2. office-worker (LibreOffice 无网隔离文档预览)" -ForegroundColor DarkGray
-Write-Host "    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)" -ForegroundColor DarkGray
-Write-Host "    4. web           (Umi 前端静态应用)" -ForegroundColor DarkGray
-Write-Host "    5. edge          (Caddy 统一入口网关)" -ForegroundColor DarkGray
 
 $ComposeFile = Join-Path $ProjectDir "deploy\compose.yml"
 $EnvFile = Join-Path $ProjectDir "deploy\.env"
-$BuildFlag = if ($env:LUMIRA_NO_BUILD -eq "1") { "--no-build" } else { "--build" }
+$HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
 
-& docker image inspect lumira-database:18.6 *> $null
-if ($LASTEXITCODE -eq 0) {
-  Run-Quiet "正在启动全部 5 个容器" "Starting all 5 containers" $InstallLog `
-    "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", $BuildFlag)
+if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $HttpPort)) {
+  Write-Step "4/5" "检查服务状态 / Checking running services..."
+  Write-Ok "全部 5 个服务已在健康运行，跳过重建与重启 / All 5 services are already running & healthy; skipped rebuild"
+  Write-Step "5/5" "健康检查 / Health check..."
+  Write-Ok "控制台与接口响应正常 / Console & API responding normally"
 } else {
-  Run-Quiet "首次构建并启动全部 5 个容器（仅首次约 3–6 分钟，后续启动仅需数秒）" "First-time build & start of all 5 containers (~3–6 min first run; seconds thereafter)" $InstallLog `
-    "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", $BuildFlag)
+  Ensure-HttpPortAvailable $ComposeFile $EnvFile
+  $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
+
+  Write-Step "4/5" "启动全部 5 个容器服务 / Starting all 5 Docker services..."
+  Write-Host "  服务顺序 / Startup order:" -ForegroundColor DarkGray
+  Write-Host "    1. database      (PostgreSQL 18.6 数据库)" -ForegroundColor DarkGray
+  Write-Host "    2. office-worker (LibreOffice 无网隔离文档预览)" -ForegroundColor DarkGray
+  Write-Host "    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)" -ForegroundColor DarkGray
+  Write-Host "    4. web           (Umi 前端静态应用)" -ForegroundColor DarkGray
+  Write-Host "    5. edge          (Caddy 统一入口网关)" -ForegroundColor DarkGray
+
+  $BuildFlag = "--build"
+  $BuildZh = "首次构建并启动全部 5 个容器（仅首次约 3–6 分钟，后续启动仅需数秒）"
+  $BuildEn = "First-time build & start of all 5 containers (~3–6 min first run; seconds thereafter)"
+  if ($env:LUMIRA_NO_BUILD -eq "1") {
+    $BuildFlag = "--no-build"
+    $BuildZh = "跳过编译，直接启动全部 5 个容器"
+    $BuildEn = "Skipping build; starting all 5 containers"
+  } elseif ($env:LUMIRA_REBUILD -ne "1" -and (Test-AllImagesExist)) {
+    $BuildFlag = "--no-build"
+    $BuildZh = "检测到 5 个镜像已就绪，跳过编译直接启动"
+    $BuildEn = "All 5 images already exist; skipping build and starting"
+  }
+
+  $started = Run-QuietAllowFail $BuildZh $BuildEn $InstallLog `
+    "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
+  if (-not $started) {
+    Write-Info "检测到启动异常，正在自动清理冲突网络/残留容器（保留数据卷）并重试 / Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
+    & docker compose -f $ComposeFile --env-file $EnvFile down --remove-orphans *> $null
+    Ensure-ProxySubnet $EnvFile
+    Ensure-HttpPortAvailable $ComposeFile $EnvFile
+    $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
+    Run-Quiet "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" $InstallLog `
+      "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
+  }
+
+  Write-Step "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
+  Wait-ForReady $HttpPort
 }
 
-$HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
 $AdminPass = Read-EnvValue $EnvFile "LUMIRA_BOOTSTRAP_PASSWORD" ""
-
-Write-Step "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
-Wait-ForReady $HttpPort
 
 Write-Banner "Lumira 部署并启动成功 / Lumira is Ready ($(Elapsed-Sec $StartTime))"
 Write-Host "  访问地址 / Access URL    : " -NoNewline
