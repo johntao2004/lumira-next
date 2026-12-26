@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Lumira One-Click Installer & Docker Stack Manager for Windows (Chinese + English)
+  Lumira One-Click Installer & Docker Stack Manager for Windows (Chinese + English, stacked lines)
 .EXAMPLE
   .\install.ps1
   .\install.ps1 status
@@ -25,34 +25,39 @@ $RepoBranch = if ($env:LUMIRA_BRANCH) { $env:LUMIRA_BRANCH } else { "main" }
 $InstallDir = if ($env:LUMIRA_INSTALL_DIR) { $env:LUMIRA_INSTALL_DIR } else { ".\lumira-next" }
 $StartTime = Get-Date
 
-function Write-Banner([string]$Text) {
+function Write-Banner([string]$Zh, [string]$En) {
   Write-Host ""
   Write-Host $Line -ForegroundColor Cyan
-  Write-Host "  $Text" -ForegroundColor Cyan
+  Write-Host "  $Zh" -ForegroundColor Cyan
+  Write-Host "  $En" -ForegroundColor DarkCyan
   Write-Host $Line -ForegroundColor Cyan
 }
 
-function Write-Step([string]$Num, [string]$Text) {
+function Write-Step([string]$Num, [string]$Zh, [string]$En) {
   Write-Host "[$Num] " -NoNewline -ForegroundColor Blue
-  Write-Host $Text -ForegroundColor White
+  Write-Host $Zh -ForegroundColor White
+  Write-Host "      $En" -ForegroundColor DarkGray
 }
 
-function Write-Ok([string]$Text) {
-  Write-Host "  [OK] " -NoNewline -ForegroundColor Green
-  Write-Host $Text -ForegroundColor Green
+function Write-Ok([string]$Zh, [string]$En) {
+  Write-Host "  [OK] $Zh" -ForegroundColor Green
+  Write-Host "       $En" -ForegroundColor DarkGray
 }
 
-function Write-Info([string]$Text) {
-  Write-Host "  -> $Text" -ForegroundColor Yellow
+function Write-Info([string]$Zh, [string]$En) {
+  Write-Host "  -> $Zh" -ForegroundColor Yellow
+  Write-Host "     $En" -ForegroundColor DarkGray
 }
 
-function Write-Dim([string]$Text) {
-  Write-Host "     $Text" -ForegroundColor DarkGray
+function Write-Dim([string]$Zh, [string]$En) {
+  Write-Host "     $Zh" -ForegroundColor DarkGray
+  Write-Host "     $En" -ForegroundColor DarkGray
 }
 
-function Fail([string]$Text) {
+function Fail([string]$Zh, [string]$En) {
   Write-Host ""
-  Write-Host "[ERROR] $Text" -ForegroundColor Red
+  Write-Host "[ERROR] $Zh" -ForegroundColor Red
+  Write-Host "        $En" -ForegroundColor Red
   exit 1
 }
 
@@ -63,41 +68,47 @@ function Elapsed-Sec([datetime]$Since) {
 function Show-LogTail([string]$LogFile, [int]$Lines = 30) {
   if (Test-Path $LogFile) {
     Write-Host ""
-    Write-Host "--- 日志末尾 / Last $Lines lines of $LogFile ---" -ForegroundColor Red
+    Write-Host "--- 日志末尾 ($Lines 行): $LogFile ---" -ForegroundColor Red
+    Write-Host "--- Last $Lines lines of $LogFile ---" -ForegroundColor Red
     Get-Content -Path $LogFile -Tail $Lines -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
     Write-Host "----------------------------------------" -ForegroundColor Red
   }
 }
 
-function Run-Quiet([string]$Zh, [string]$En, [string]$LogFile, [string]$Exe, [string[]]$Arguments) {
+function Run-QuietAllowFail([string]$Zh, [string]$En, [string]$LogFile, [string]$Exe, [string[]]$Arguments) {
   $dir = Split-Path -Parent $LogFile
   if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-  Write-Info "$Zh / $En..."
+  Write-Info "$Zh..." "$En..."
   $stepStart = Get-Date
-
   $errFile = "$LogFile.err"
   $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
     -RedirectStandardOutput $LogFile -RedirectStandardError $errFile
-
   $ticks = 0
   while (-not $proc.HasExited) {
     Start-Sleep -Seconds 2
     $ticks += 2
     if ($ticks % 16 -eq 0) {
-      Write-Dim "...仍在执行中，已耗时 ${ticks}s / Still working (${ticks}s)..."
+      Write-Dim "...仍在执行中，已耗时 ${ticks}s" "...Still working (${ticks}s)"
     }
   }
-
   if (Test-Path $errFile) {
     Get-Content -Path $errFile -ErrorAction SilentlyContinue | Add-Content -Path $LogFile -Encoding UTF8
     Remove-Item -Path $errFile -Force -ErrorAction SilentlyContinue
   }
-
-  if ($proc.ExitCode -ne 0) {
-    Show-LogTail -LogFile $LogFile -Lines 30
-    Fail "${Zh}失败 / ${En} failed (exit $($proc.ExitCode)). 完整日志 / Full log: $LogFile"
+  if ($proc.ExitCode -eq 0) {
+    $used = Elapsed-Sec $stepStart
+    Write-Ok "${Zh}完成 ($used)" "${En} done ($used)"
+    return $true
   }
-  Write-Ok "${Zh}完成 / ${En} done ($(Elapsed-Sec $stepStart))"
+  return $false
+}
+
+function Run-Quiet([string]$Zh, [string]$En, [string]$LogFile, [string]$Exe, [string[]]$Arguments) {
+  $ok = Run-QuietAllowFail $Zh $En $LogFile $Exe $Arguments
+  if (-not $ok) {
+    Show-LogTail -LogFile $LogFile -Lines 30
+    Fail "${Zh}失败，完整日志: $LogFile" "${En} failed. Full log: $LogFile"
+  }
 }
 
 function Refresh-Path {
@@ -113,7 +124,7 @@ function Ensure-Docker([string]$LogFile) {
         "winget" @("install", "--id", "Git.Git", "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements")
       Refresh-Path
     } else {
-      Fail "未检测到 Git，请安装 Git for Windows 后重试 / Git not found; install Git for Windows and re-run."
+      Fail "未检测到 Git，请安装 Git for Windows 后重试" "Git not found; install Git for Windows and re-run."
     }
   }
 
@@ -123,13 +134,13 @@ function Ensure-Docker([string]$LogFile) {
         "winget" @("install", "--id", "Docker.DockerDesktop", "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements")
       Refresh-Path
     } else {
-      Fail "未检测到 Docker Desktop，请先安装 Docker Desktop for Windows 后重试 / Docker Desktop not found."
+      Fail "未检测到 Docker Desktop，请先安装 Docker Desktop for Windows 后重试" "Docker Desktop not found; install Docker Desktop and re-run."
     }
   }
 
   & docker info *> $null
   if ($LASTEXITCODE -ne 0) {
-    Write-Info "正在启动 Docker Desktop，等待引擎就绪... / Starting Docker Desktop and waiting for engine..."
+    Write-Info "正在启动 Docker Desktop，等待引擎就绪..." "Starting Docker Desktop and waiting for engine..."
     $desktopExe = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
     if (Test-Path $desktopExe) {
       Start-Process -FilePath $desktopExe | Out-Null
@@ -143,25 +154,25 @@ function Ensure-Docker([string]$LogFile) {
     }
     & docker info *> $null
     if ($LASTEXITCODE -ne 0) {
-      Fail "等待 Docker Desktop 启动超时，请确认已打开 Docker Desktop 后重试 / Timed out waiting for Docker Desktop."
+      Fail "等待 Docker Desktop 启动超时，请确认已打开 Docker Desktop 后重试" "Timed out waiting for Docker Desktop."
     }
   }
 
   & docker compose version *> $null
   if ($LASTEXITCODE -ne 0) {
-    Fail "未检测到 Docker Compose v2，请升级 Docker Desktop 后重试 / Docker Compose v2 is required."
+    Fail "未检测到 Docker Compose v2，请升级 Docker Desktop 后重试" "Docker Compose v2 is required."
   }
 }
 
 function Resolve-ProjectDir([string]$LogFile) {
   if (Test-Path (Join-Path (Get-Location) "deploy\compose.yml")) {
     $dir = (Get-Location).Path
-    Write-Ok "使用当前项目目录 / Using current directory: $dir"
+    Write-Ok "使用当前项目目录: $dir" "Using current directory: $dir"
     return $dir
   }
   if (Test-Path (Join-Path $InstallDir "deploy\compose.yml")) {
     $dir = (Resolve-Path $InstallDir).Path
-    Write-Ok "已检测到安装目录 / Using existing directory: $dir"
+    Write-Ok "已检测到安装目录: $dir" "Using existing directory: $dir"
     return $dir
   }
   Run-Quiet "正在拉取 Lumira 源码 ($RepoBranch)" "Cloning Lumira repository ($RepoBranch)" $LogFile `
@@ -239,17 +250,19 @@ function Ensure-ProxySubnet([string]$EnvFile) {
       Set-EnvValue $EnvFile "LUMIRA_PROXY_SUBNET" "$prefix.0/24"
       Set-EnvValue $EnvFile "LUMIRA_PROXY_POOL" "$prefix.128/25"
       Set-EnvValue $EnvFile "LUMIRA_EDGE_ADDRESS" "$prefix.2"
-      Write-Info "检测到网段 $currentSubnet 与本机已有 Docker 网络冲突，已自动切换至 $prefix.0/24 / Subnet $currentSubnet overlapped; switched to $prefix.0/24"
+      Write-Info `
+        "检测到网段 $currentSubnet 与本机已有 Docker 网络冲突，已自动切换至 $prefix.0/24" `
+        "Subnet $currentSubnet overlapped an existing Docker network; switched to $prefix.0/24"
       return
     }
   }
-  Fail "未找到空闲的 Docker 子网，请在 deploy\.env 中手动设置 LUMIRA_PROXY_SUBNET / No free Docker subnet found."
+  Fail "未找到空闲的 Docker 子网，请在 deploy\.env 中手动设置 LUMIRA_PROXY_SUBNET" "No free Docker subnet found; set LUMIRA_PROXY_SUBNET in deploy\.env."
 }
 
 function Ensure-EnvFile([string]$ProjectDir) {
   $envFile = Join-Path $ProjectDir "deploy\.env"
   if (Test-Path $envFile) {
-    Write-Ok "保留已有密钥配置 / Keeping existing configuration: deploy\.env"
+    Write-Ok "保留已有密钥配置: deploy\.env" "Keeping existing configuration: deploy\.env"
     Ensure-ProxySubnet $envFile
     return
   }
@@ -273,7 +286,7 @@ function Ensure-EnvFile([string]$ProjectDir) {
   )
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
   [System.IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n", $utf8NoBom)
-  Write-Ok "已自动生成全套随机安全密钥 / Generated all security keys: deploy\.env"
+  Write-Ok "已自动生成全套随机安全密钥: deploy\.env" "Generated all security keys: deploy\.env"
   Ensure-ProxySubnet $envFile
 }
 
@@ -291,70 +304,22 @@ function Wait-ForReady([string]$Port) {
   $url = "http://127.0.0.1:$Port/user/login"
   $timeoutSec = 180
   $waited = 0
-  Write-Info "等待控制台与后端接口就绪 ($url) / Waiting for web console & backend ($url)..."
+  Write-Info "等待控制台与后端接口就绪 ($url)..." "Waiting for web console & backend ($url)..."
   while ($waited -lt $timeoutSec) {
     try {
       $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
       if ($resp.StatusCode -eq 200) {
-        Write-Ok "全部服务健康就绪 / All services healthy (${waited}s)"
+        Write-Ok "全部服务健康就绪 (${waited}s)" "All services healthy (${waited}s)"
         return
       }
     } catch {}
     Start-Sleep -Seconds 2
     $waited += 2
     if ($waited % 20 -eq 0) {
-      Write-Dim "...后端正在初始化数据库基线与插件 (${waited}s) / Backend initializing schema & plugins (${waited}s)..."
+      Write-Dim "...后端正在初始化数据库基线与插件 (${waited}s)" "...Backend initializing schema & plugins (${waited}s)"
     }
   }
-  Fail "等待服务就绪超时 ($url)，请运行 '.\install.ps1 logs' 查看日志 / Readiness timeout; run '.\install.ps1 logs'."
-}
-
-# Handle management subcommands
-if ($Action -notin @("start", "up")) {
-  $projectDir = $null
-  if (Test-Path (Join-Path (Get-Location) "deploy\compose.yml")) {
-    $projectDir = (Get-Location).Path
-  } elseif (Test-Path (Join-Path $InstallDir "deploy\compose.yml")) {
-    $projectDir = (Resolve-Path $InstallDir).Path
-  } else {
-    Fail "未找到 deploy\compose.yml，请先进入项目目录或运行一键安装 / deploy\compose.yml not found."
-  }
-
-  $composeFile = Join-Path $projectDir "deploy\compose.yml"
-  $envFile = Join-Path $projectDir "deploy\.env"
-  $portVal = Read-EnvValue $envFile "LUMIRA_HTTP_PORT" "8010"
-
-  switch ($Action) {
-    { $_ -in @("stop", "down") } {
-      Write-Info "正在停止 Lumira Docker 服务... / Stopping Lumira Docker services..."
-      & docker compose -f $composeFile --env-file $envFile stop
-      Write-Ok "Lumira 容器已全部停止（数据库与文件数据卷已保留） / All Lumira containers stopped (data volumes preserved)."
-      exit 0
-    }
-    "status" {
-      Write-Banner "Lumira 运行状态 / Lumira Service Status"
-      & docker compose -f $composeFile --env-file $envFile ps
-      Write-Host ""
-      Write-Host "  访问地址 / Access URL : " -NoNewline
-      Write-Host "http://127.0.0.1:$portVal/user/login" -ForegroundColor Cyan
-      Write-Host ""
-      exit 0
-    }
-    "logs" {
-      & docker compose -f $composeFile --env-file $envFile logs -f --tail=100 @ExtraArgs
-      exit 0
-    }
-    "restart" {
-      Write-Info "正在重启 Lumira 服务... / Restarting Lumira services..."
-      & docker compose -f $composeFile --env-file $envFile restart
-      Wait-ForReady $portVal
-      Write-Ok "重启完成 / Restart complete: http://127.0.0.1:$portVal/user/login"
-      exit 0
-    }
-    default {
-      Fail "未知命令: $Action（支持: start | stop | restart | status | logs） / Unknown action: $Action"
-    }
-  }
+  Fail "等待服务就绪超时 ($url)，请运行 '.\install.ps1 logs' 查看日志" "Readiness timeout ($url); run '.\install.ps1 logs'."
 }
 
 function Test-PortInUse([int]$Port) {
@@ -394,50 +359,71 @@ function Ensure-HttpPortAvailable([string]$ComposeFile, [string]$EnvFile) {
   foreach ($cand in @(8011,8012,8013,8014,8015,8016,8017,8018,8019,8020,8080,8081)) {
     if (-not (Test-PortInUse $cand)) {
       Set-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "$cand"
-      Write-Info "检测到端口 $port 被其他程序占用，已自动切换至空闲端口 $cand / Port $port is occupied; automatically switched to $cand"
+      Write-Info "检测到端口 $port 被其他程序占用，已自动切换至空闲端口 $cand" "Port $port is occupied; automatically switched to $cand"
       return
     }
   }
 }
 
-function Run-QuietAllowFail([string]$Zh, [string]$En, [string]$LogFile, [string]$Exe, [string[]]$Arguments) {
-  $dir = Split-Path -Parent $LogFile
-  if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-  Write-Info "$Zh / $En..."
-  $stepStart = Get-Date
-  $errFile = "$LogFile.err"
-  $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
-    -RedirectStandardOutput $LogFile -RedirectStandardError $errFile
-  $ticks = 0
-  while (-not $proc.HasExited) {
-    Start-Sleep -Seconds 2
-    $ticks += 2
-    if ($ticks % 16 -eq 0) {
-      Write-Dim "...仍在执行中，已耗时 ${ticks}s / Still working (${ticks}s)..."
+# Handle management subcommands
+if ($Action -notin @("start", "up")) {
+  $projectDir = $null
+  if (Test-Path (Join-Path (Get-Location) "deploy\compose.yml")) {
+    $projectDir = (Get-Location).Path
+  } elseif (Test-Path (Join-Path $InstallDir "deploy\compose.yml")) {
+    $projectDir = (Resolve-Path $InstallDir).Path
+  } else {
+    Fail "未找到 deploy\compose.yml，请先进入项目目录或运行一键安装" "deploy\compose.yml not found."
+  }
+
+  $composeFile = Join-Path $projectDir "deploy\compose.yml"
+  $envFile = Join-Path $projectDir "deploy\.env"
+  $portVal = Read-EnvValue $envFile "LUMIRA_HTTP_PORT" "8010"
+
+  switch ($Action) {
+    { $_ -in @("stop", "down") } {
+      Write-Info "正在停止 Lumira Docker 服务..." "Stopping Lumira Docker services..."
+      & docker compose -f $composeFile --env-file $envFile stop
+      Write-Ok "Lumira 容器已全部停止（数据库与文件数据卷已保留）" "All Lumira containers stopped (data volumes preserved)."
+      exit 0
+    }
+    "status" {
+      Write-Banner "Lumira 运行状态" "Lumira Service Status"
+      & docker compose -f $composeFile --env-file $envFile ps
+      Write-Host ""
+      Write-Host "  访问地址: " -NoNewline; Write-Host "http://127.0.0.1:$portVal/user/login" -ForegroundColor Cyan
+      Write-Host "  Access  : http://127.0.0.1:$portVal/user/login" -ForegroundColor DarkGray
+      Write-Host ""
+      exit 0
+    }
+    "logs" {
+      & docker compose -f $composeFile --env-file $envFile logs -f --tail=100 @ExtraArgs
+      exit 0
+    }
+    "restart" {
+      Write-Info "正在重启 Lumira 服务..." "Restarting Lumira services..."
+      & docker compose -f $composeFile --env-file $envFile restart
+      Wait-ForReady $portVal
+      Write-Ok "重启完成: http://127.0.0.1:$portVal/user/login" "Restart complete: http://127.0.0.1:$portVal/user/login"
+      exit 0
+    }
+    default {
+      Fail "未知命令: $Action（支持: start | stop | restart | status | logs）" "Unknown action: $Action (supported: start | stop | restart | status | logs)"
     }
   }
-  if (Test-Path $errFile) {
-    Get-Content -Path $errFile -ErrorAction SilentlyContinue | Add-Content -Path $LogFile -Encoding UTF8
-    Remove-Item -Path $errFile -Force -ErrorAction SilentlyContinue
-  }
-  if ($proc.ExitCode -eq 0) {
-    Write-Ok "${Zh}完成 / ${En} done ($(Elapsed-Sec $stepStart))"
-    return $true
-  }
-  return $false
 }
 
 # Main one-click install & start flow
 $BootstrapLog = Join-Path $env:TEMP "lumira-install.log"
 Set-Content -Path $BootstrapLog -Value "" -Encoding UTF8
 
-Write-Banner "Lumira 一键安装与启动 / Lumira One-Click Installer (Windows $env:PROCESSOR_ARCHITECTURE)"
+Write-Banner "Lumira 一键安装与启动 (Windows $env:PROCESSOR_ARCHITECTURE)" "Lumira One-Click Installer (Windows $env:PROCESSOR_ARCHITECTURE)"
 
-Write-Step "1/5" "检测系统环境（缺什么自动补什么） / Detecting environment & installing prerequisites..."
+Write-Step "1/5" "检测系统环境（缺什么自动补什么）..." "Detecting environment & installing prerequisites..."
 Ensure-Docker $BootstrapLog
-Write-Ok "Docker 与 Docker Compose v2 就绪 / Docker & Compose v2 ready"
+Write-Ok "Docker 与 Docker Compose v2 就绪" "Docker & Compose v2 ready"
 
-Write-Step "2/5" "准备项目代码 / Preparing Lumira repository..."
+Write-Step "2/5" "准备项目代码..." "Preparing Lumira repository..."
 $ProjectDir = Resolve-ProjectDir $BootstrapLog
 
 $RuntimeDir = Join-Path $ProjectDir ".runtime"
@@ -445,7 +431,7 @@ if (-not (Test-Path $RuntimeDir)) { New-Item -ItemType Directory -Path $RuntimeD
 $InstallLog = Join-Path $RuntimeDir "docker-install.log"
 Set-Content -Path $InstallLog -Value "" -Encoding UTF8
 
-Write-Step "3/5" "校验安全密钥与网络端口 / Checking security keys, subnet & port..."
+Write-Step "3/5" "校验安全密钥与网络端口..." "Checking security keys, subnet & port..."
 Ensure-EnvFile $ProjectDir
 
 $ComposeFile = Join-Path $ProjectDir "deploy\compose.yml"
@@ -453,16 +439,16 @@ $EnvFile = Join-Path $ProjectDir "deploy\.env"
 $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
 
 if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $HttpPort)) {
-  Write-Step "4/5" "检查服务状态 / Checking running services..."
-  Write-Ok "全部 5 个服务已在健康运行，跳过重建与重启 / All 5 services are already running & healthy; skipped rebuild"
-  Write-Step "5/5" "健康检查 / Health check..."
-  Write-Ok "控制台与接口响应正常 / Console & API responding normally"
+  Write-Step "4/5" "检查服务状态..." "Checking running services..."
+  Write-Ok "全部 5 个服务已在健康运行，跳过重建与重启" "All 5 services are already running & healthy; skipped rebuild"
+  Write-Step "5/5" "健康检查..." "Health check..."
+  Write-Ok "控制台与接口响应正常" "Console & API responding normally"
 } else {
   Ensure-HttpPortAvailable $ComposeFile $EnvFile
   $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
 
-  Write-Step "4/5" "启动全部 5 个容器服务 / Starting all 5 Docker services..."
-  Write-Host "  服务顺序 / Startup order:" -ForegroundColor DarkGray
+  Write-Step "4/5" "启动全部 5 个容器服务..." "Starting all 5 Docker services..."
+  Write-Host "  服务顺序 (Startup order):" -ForegroundColor DarkGray
   Write-Host "    1. database      (PostgreSQL 18.6 数据库)" -ForegroundColor DarkGray
   Write-Host "    2. office-worker (LibreOffice 无网隔离文档预览)" -ForegroundColor DarkGray
   Write-Host "    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)" -ForegroundColor DarkGray
@@ -485,38 +471,61 @@ if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $H
   $started = Run-QuietAllowFail $BuildZh $BuildEn $InstallLog `
     "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
   if (-not $started) {
-    Write-Info "检测到启动异常，正在自动清理冲突网络/残留容器（保留数据卷）并重试 / Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
+    Write-Info `
+      "检测到启动异常，正在自动清理冲突网络与残留容器（保留数据卷）并重试..." `
+      "Issue detected; auto-healing stale networks/containers (preserving data) and retrying..."
     & docker compose -f $ComposeFile --env-file $EnvFile down --remove-orphans *> $null
     Ensure-ProxySubnet $EnvFile
     Ensure-HttpPortAvailable $ComposeFile $EnvFile
     $HttpPort = Read-EnvValue $EnvFile "LUMIRA_HTTP_PORT" "8010"
-    Run-Quiet "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" $InstallLog `
+    $healed = Run-QuietAllowFail "正在自动修复并重新启动全部 5 个容器" "Auto-healing and restarting all 5 containers" $InstallLog `
       "docker" @("compose", "-f", $ComposeFile, "--env-file", $EnvFile, "up", "-d", "--remove-orphans", $BuildFlag)
+    if (-not $healed) {
+      Show-LogTail -LogFile $InstallLog -Lines 30
+      Write-Host ""
+      Write-Host "--- 容器状态诊断 / Container Status ---" -ForegroundColor Red
+      & docker compose -f $ComposeFile --env-file $EnvFile ps -a
+      foreach ($svc in @("server","database","office-worker","web","edge")) {
+        $cid = (& docker compose -f $ComposeFile --env-file $EnvFile ps -q $svc 2>$null | Select-Object -First 1)
+        if (-not $cid) { continue }
+        $st = (& docker inspect --format '{{.State.Status}}' $cid 2>$null)
+        $hl = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' $cid 2>$null)
+        if ($st -ne "running" -or $hl -eq "unhealthy") {
+          Write-Host ""
+          Write-Host "--- 异常服务日志 ($svc`: status=$st health=$hl) ---" -ForegroundColor Red
+          & docker compose -f $ComposeFile --env-file $EnvFile logs --no-color --tail=60 $svc
+        }
+      }
+      Fail "容器启动失败，请根据上方异常服务日志排查，完整日志: $InstallLog" "Container startup failed; see failing service logs above. Full log: $InstallLog"
+    }
   }
 
-  Write-Step "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
+  Write-Step "5/5" "等待服务健康就绪..." "Waiting for services to become healthy..."
   Wait-ForReady $HttpPort
 }
 
 $AdminPass = Read-EnvValue $EnvFile "LUMIRA_BOOTSTRAP_PASSWORD" ""
+$TotalTime = Elapsed-Sec $StartTime
 
-Write-Banner "Lumira 部署并启动成功 / Lumira is Ready ($(Elapsed-Sec $StartTime))"
-Write-Host "  访问地址 / Access URL    : " -NoNewline
+Write-Banner "Lumira 部署并启动成功 ($TotalTime)" "Lumira is Ready ($TotalTime)"
+Write-Host "  访问地址 : " -NoNewline
 Write-Host "http://127.0.0.1:$HttpPort/user/login" -NoNewline -ForegroundColor Cyan
-Write-Host "  (端口 / Port: $HttpPort)" -ForegroundColor Green
-Write-Host "  初始账号 / Admin User    : " -NoNewline
-Write-Host "admin" -ForegroundColor Yellow
+Write-Host "  (端口: $HttpPort)" -ForegroundColor Green
+Write-Host "  Local URL: http://127.0.0.1:$HttpPort/user/login  (Port: $HttpPort)" -ForegroundColor DarkGray
+Write-Host "  初始账号 : " -NoNewline; Write-Host "admin" -ForegroundColor Yellow
+Write-Host "  Username : admin" -ForegroundColor DarkGray
 if ($AdminPass) {
-  Write-Host "  初始密码 / Initial Pass  : " -NoNewline
-  Write-Host $AdminPass -NoNewline -ForegroundColor Yellow
-  Write-Host "  (首次登录需改密 / must change on first login)" -ForegroundColor DarkGray
+  Write-Host "  初始密码 : " -NoNewline; Write-Host $AdminPass -NoNewline -ForegroundColor Yellow; Write-Host "  (首次登录需改密)" -ForegroundColor DarkGray
+  Write-Host "  Password : $AdminPass  (must change on first login)" -ForegroundColor DarkGray
 }
-Write-Host "  密钥配置 / Config File   : $EnvFile" -ForegroundColor DarkGray
-Write-Host "  安装日志 / Install Log   : $InstallLog" -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "  查看状态 / Status        : " -NoNewline; Write-Host ".\install.ps1 status" -ForegroundColor Cyan
-Write-Host "  停止服务 / Stop          : " -NoNewline; Write-Host ".\install.ps1 stop" -ForegroundColor Cyan
-Write-Host "  重启服务 / Restart       : " -NoNewline; Write-Host ".\install.ps1 restart" -ForegroundColor Cyan
-Write-Host "  查看日志 / View Logs     : " -NoNewline; Write-Host ".\install.ps1 logs" -ForegroundColor Cyan
+Write-Host "  密钥配置 (Config) : $EnvFile" -ForegroundColor DarkGray
+Write-Host "  安装日志 (Log)    : $InstallLog" -ForegroundColor DarkGray
+Write-Host ""
+Write-Host "  查看状态 : " -NoNewline; Write-Host ".\install.ps1 status" -ForegroundColor Cyan
+Write-Host "  停止服务 : " -NoNewline; Write-Host ".\install.ps1 stop" -ForegroundColor Cyan
+Write-Host "  重启服务 : " -NoNewline; Write-Host ".\install.ps1 restart" -ForegroundColor Cyan
+Write-Host "  查看日志 : " -NoNewline; Write-Host ".\install.ps1 logs" -ForegroundColor Cyan
+Write-Host "  Commands : status | stop | restart | logs" -ForegroundColor DarkGray
 Write-Host $Line -ForegroundColor Cyan
 Write-Host ""

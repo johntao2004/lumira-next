@@ -16,7 +16,8 @@ const green = (t) => paint("32", t);
 const yellow = (t) => paint("33", t);
 const dim = (t) => paint("2", t);
 
-console.log(yellow("-> 正在停止 Lumira 本地服务... / Stopping Lumira local services..."));
+console.log(yellow("-> 正在停止 Lumira 本地服务..."));
+console.log(dim("   Stopping Lumira local services..."));
 
 if (existsSync(file)) {
   const processes = JSON.parse(readFileSync(file));
@@ -34,7 +35,7 @@ if (existsSync(file)) {
     if (!running.length) break;
     if (Date.now() >= deadline) {
       throw new Error(
-        "服务仍在停止中，请稍后重试 / Scaffold is still stopping; process state retained. Retry after shutdown completes.",
+        "服务仍在停止中，请稍后重试\nScaffold is still stopping; process state retained. Retry after shutdown completes.",
       );
     }
     await delay(250);
@@ -43,5 +44,6 @@ if (existsSync(file)) {
 }
 
 await stopOfficeWorker("local", { logFile: officeWorkerLogFile });
-console.log(green("✓ Lumira 本地服务已全部停止 / All Lumira local services stopped."));
-console.log(dim("  （外部 PostgreSQL 数据库保持运行 / External PostgreSQL database was left running.）"));
+console.log(green("✓ Lumira 本地服务已全部停止"));
+console.log(dim("  All Lumira local services stopped."));
+console.log(dim("  （外部 PostgreSQL 数据库保持运行 / External PostgreSQL database left running）"));
