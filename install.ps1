@@ -407,8 +407,26 @@ if ($Action -notin @("start", "up")) {
       Write-Ok "重启完成: http://127.0.0.1:$portVal/user/login" "Restart complete: http://127.0.0.1:$portVal/user/login"
       exit 0
     }
+    { $_ -in @("reset", "reset-all") } {
+      Write-Banner "彻底清空 Lumira 服务并重新安装" "Resetting All Lumira Services & Reinstalling"
+      Write-Info "正在删除所有 Lumira 容器、网络与数据卷..." "Removing all Lumira containers, networks & volumes..."
+      if (Test-Path $envFile) {
+        & docker compose -f $composeFile --env-file $envFile down -v --remove-orphans *> $null
+      }
+      & docker rm -f lumira-next-edge-1 lumira-next-web-1 lumira-next-server-1 lumira-next-office-worker-1 lumira-next-database-1 *> $null
+      & docker volume rm -f lumira-next_postgres_data lumira-next_files_data *> $null
+      & docker network rm lumira-next_proxy lumira-next_default lumira-next_office-internal *> $null
+      if ($Action -eq "reset-all") {
+        Write-Info "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
+        & docker rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge *> $null
+      }
+      Remove-Item -Path $envFile, (Join-Path $projectDir ".runtime\docker-install.log") -Force -ErrorAction SilentlyContinue
+      Write-Ok "旧服务、数据卷与密钥已全部清空，开始全新安装" "All previous services, volumes & keys removed; starting fresh install"
+      & $PSCommandPath "start"
+      exit $LASTEXITCODE
+    }
     default {
-      Fail "未知命令: $Action（支持: start | stop | restart | status | logs）" "Unknown action: $Action (supported: start | stop | restart | status | logs)"
+      Fail "未知命令: $Action（支持: start | stop | restart | status | logs | reset | reset-all）" "Unknown action: $Action (supported: start | stop | restart | status | logs | reset | reset-all)"
     }
   }
 }

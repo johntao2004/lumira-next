@@ -642,8 +642,29 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
       ok_log "重启完成: http://127.0.0.1:${PORT_VAL}/user/login" "Restart complete: http://127.0.0.1:${PORT_VAL}/user/login"
       exit 0
       ;;
+    reset|reset-all)
+      banner "彻底清空 Lumira 服务并重新安装" "Resetting All Lumira Services & Reinstalling"
+      if [ -f "$PROJECT_DIR/.runtime/processes.json" ] && [ -f "$PROJECT_DIR/scripts/stop.mjs" ] && command -v node >/dev/null 2>&1; then
+        info_log "正在停止本地开发版服务..." "Stopping local dev scaffold..."
+        (cd "$PROJECT_DIR" && node scripts/stop.mjs) >/dev/null 2>&1 || true
+      fi
+      info_log "正在删除所有 Lumira 容器、网络与数据卷..." "Removing all Lumira containers, networks & volumes..."
+      if [ -f "$PROJECT_DIR/deploy/.env" ]; then
+        compose_exec down -v --remove-orphans >/dev/null 2>&1 || true
+      fi
+      $DOCKER_CMD rm -f lumira-next-edge-1 lumira-next-web-1 lumira-next-server-1 lumira-next-office-worker-1 lumira-next-database-1 >/dev/null 2>&1 || true
+      $DOCKER_CMD volume rm -f lumira-next_postgres_data lumira-next_files_data >/dev/null 2>&1 || true
+      $DOCKER_CMD network rm lumira-next_proxy lumira-next_default lumira-next_office-internal >/dev/null 2>&1 || true
+      if [ "$ACTION" = "reset-all" ]; then
+        info_log "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
+        $DOCKER_CMD rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge >/dev/null 2>&1 || true
+      fi
+      rm -f "$PROJECT_DIR/deploy/.env" "$PROJECT_DIR/.runtime/docker-install.log"
+      ok_log "旧服务、数据卷与密钥已全部清空，开始全新安装" "All previous services, volumes & keys removed; starting fresh install"
+      exec bash "$0" start
+      ;;
     *)
-      die "未知命令: ${ACTION}（支持: start | stop | restart | status | logs）" "Unknown action: ${ACTION} (supported: start | stop | restart | status | logs)"
+      die "未知命令: ${ACTION}（支持: start | stop | restart | status | logs | reset | reset-all）" "Unknown action: ${ACTION} (supported: start | stop | restart | status | logs | reset | reset-all)"
       ;;
   esac
 fi
