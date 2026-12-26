@@ -6,6 +6,8 @@
     "node": ">=26.15.1 <27"
   },
   "scripts": {
+    "start": "node scripts/start.mjs",
+    "stop": "node scripts/stop.mjs",
     "check:java-format": "node scripts/check-java-format.mjs",
     "dev": "pnpm --dir apps/web dev",
     "build": "pnpm --dir apps/web build",

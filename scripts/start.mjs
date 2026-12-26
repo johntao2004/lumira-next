@@ -7,7 +7,7 @@ import {
   closeSync,
   readdirSync,
 } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
@@ -64,8 +64,32 @@ if (Boolean(workerUrl) !== Boolean(workerToken))
   throw new Error("Set both LUMIRA_OFFICE_WORKER_URL and LUMIRA_OFFICE_WORKER_TOKEN, or leave both unset to start the local isolated worker.");
 let managedOfficeWorker = false;
 let officeWorker;
-const javaHome = process.env.LUMIRA_JAVA_HOME ?? process.env.JAVA_HOME;
-if (!javaHome) throw new Error("Set JAVA_HOME to the system JDK before starting Lumira.");
+function resolveJavaHome(env) {
+  const explicit = env.LUMIRA_JAVA_HOME ?? env.JAVA_HOME;
+  if (explicit && existsSync(path.join(explicit, "bin", "java"))) return explicit;
+  const candidates = [
+    "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+    "/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+  ];
+  if (process.platform === "darwin") {
+    const probed = spawnSync("/usr/libexec/java_home", ["-v", "25"], { encoding: "utf8" });
+    if (probed.status === 0 && probed.stdout.trim()) candidates.unshift(probed.stdout.trim());
+  }
+  for (const candidate of candidates) {
+    if (existsSync(path.join(candidate, "bin", "java"))) return candidate;
+  }
+  throw new Error("JDK 25 not found. Install OpenJDK 25 or set JAVA_HOME before starting Lumira.");
+}
+function runStep(label, command, args, extraEnv = {}) {
+  console.log(`[lumira] ${label}...`);
+  const result = spawnSync(command, args, {
+    cwd: root,
+    env: { ...process.env, ...extraEnv },
+    stdio: "inherit",
+  });
+  if (result.status !== 0) throw new Error(`${label} failed (exit ${result.status ?? "unknown"}).`);
+}
+const javaHome = resolveJavaHome(process.env);
 const java = path.join(javaHome, "bin/java");
 const node = process.execPath;
 const [nodeMajor, nodeMinor, nodePatch] = process.versions.node.split(".").map(Number);
@@ -76,11 +100,41 @@ if (localRuntime.pin?.artifact) {
   backendJar = resolveWorkspaceFile(root, localRuntime.pin.artifact.path, "backend JAR");
 } else {
   const jarDir = path.join(root, "backend/target");
-  const jars = readdirSync(jarDir).filter((f) => f.endsWith(".jar"));
+  let jars = existsSync(jarDir)
+    ? readdirSync(jarDir).filter((f) => f.endsWith(".jar") && !f.endsWith(".jar.original"))
+    : [];
+  if (jars.length !== 1) {
+    runStep(
+      "Building backend JAR (clean package)",
+      path.join(root, "backend/mvnw"),
+      ["-f", "pom.xml", "-pl", "backend", "-am", "-B", "-DskipTests", "clean", "package"],
+      { JAVA_HOME: javaHome },
+    );
+    jars = existsSync(jarDir)
+      ? readdirSync(jarDir).filter((f) => f.endsWith(".jar") && !f.endsWith(".jar.original"))
+      : [];
+  }
   if (jars.length !== 1) throw new Error("Build exactly one backend jar first.");
   // Run an isolated artifact: Maven may replace target JARs while this process is alive.
   backendJar = path.join(runtime, `platform-server-${Date.now()}.jar`);
   copyFileSync(path.join(jarDir, jars[0]), backendJar);
+}
+if (!localRuntime.pinned) {
+  const bootstrapFile = path.join(root, "plugins/bootstrap.json");
+  if (existsSync(bootstrapFile)) {
+    const bootstrapIds = JSON.parse(readFileSync(bootstrapFile, "utf8"));
+    const missingPlugin = bootstrapIds.some((id) => {
+      const manifestPath = path.join(root, "plugins", id, "plugin.json");
+      if (!existsSync(manifestPath)) return false;
+      const { version } = JSON.parse(readFileSync(manifestPath, "utf8"));
+      return !existsSync(path.join(root, "plugins", id, "dist", `${id}-${version}.lumira-plugin.zip`));
+    });
+    if (missingPlugin) {
+      runStep("Building core plugins", node, [path.join(root, "scripts/build-plugins.mjs")], {
+        JAVA_HOME: javaHome,
+      });
+    }
+  }
 }
 const pluginInventory = localRuntime.pinned
   ? await import("./local-plugin-inventory.mjs")
