@@ -2,8 +2,15 @@
 FROM node:26.15.1-bookworm-slim AS node-runtime
 
 FROM eclipse-temurin:25-jdk AS build
-RUN apt-get -o Acquire::Retries=5 update \
-    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 unzip \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && for attempt in 1 2 3; do \
+         apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 update \
+         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 unzip \
+         && break; \
+         if [ "$attempt" -eq 3 ]; then exit 1; fi; \
+         sleep 3; \
+       done \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
@@ -15,10 +22,16 @@ RUN --mount=type=cache,target=/root/.m2/repository \
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 # The Ubuntu 26.04 base includes Canonical Pebble, which this JVM service does not use.
-RUN rm -f /usr/bin/pebble \
-    && apt-get -o Acquire::Retries=5 update \
-    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-       libreoffice-writer libreoffice-calc fontconfig tini \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    rm -f /usr/bin/pebble /etc/apt/apt.conf.d/docker-clean \
+    && for attempt in 1 2 3; do \
+         apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 update \
+         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 install -y --no-install-recommends \
+            libreoffice-writer libreoffice-calc fontconfig tini \
+         && break; \
+         if [ "$attempt" -eq 3 ]; then exit 1; fi; \
+         sleep 3; \
+       done \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/fonts/NotoSansCJKsc-Regular.otf /usr/local/share/fonts/lumira/NotoSansCJKsc-Regular.otf
 RUN fc-cache -f

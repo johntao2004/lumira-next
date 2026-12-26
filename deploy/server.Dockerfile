@@ -5,8 +5,15 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY --from=node-runtime /usr/local/bin/ /usr/local/bin/
 COPY --from=node-runtime /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
-RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
-    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends libatomic1 libstdc++6 python3 unzip zip \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && for attempt in 1 2 3; do \
+         apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 update \
+         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 install --yes --no-install-recommends libatomic1 libstdc++6 python3 unzip zip \
+         && break; \
+         if [ "$attempt" -eq 3 ]; then exit 1; fi; \
+         sleep 3; \
+       done \
     && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pnpm@10.33.0 --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=15000
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -23,9 +30,15 @@ RUN node scripts/plugin-runtime-lock.mjs --bundle backend/target/plugin-runtime/
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 # The Ubuntu 26.04 base includes Canonical Pebble, which this JVM service does not use.
-RUN rm -f /usr/bin/pebble
-RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
-    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install --yes --no-install-recommends fontconfig \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    rm -f /usr/bin/pebble /etc/apt/apt.conf.d/docker-clean \
+    && for attempt in 1 2 3; do \
+         apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 update \
+         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::http::Pipeline-Depth=0 install --yes --no-install-recommends fontconfig \
+         && break; \
+         if [ "$attempt" -eq 3 ]; then exit 1; fi; \
+         sleep 3; \
+       done \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/fonts/NotoSansCJKsc-Regular.otf /usr/local/share/fonts/lumira/NotoSansCJKsc-Regular.otf
 RUN fc-cache -f
