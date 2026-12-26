@@ -37,6 +37,6 @@ test('independent application does not use repository-relative parent or system 
 // Image builds must install the plugin boundary checker dependency, not rely on a developer machine.
 test('server build image includes Python for plugin boundary checks', () => {
   const dockerfile = readFileSync('deploy/server.Dockerfile', 'utf8');
-  assert.match(dockerfile, /apt-get install[^\n]*python3/);
+  assert.match(dockerfile, /apt-get(?:\s+-o\s+\S+)*\s+install[^\n]*python3/);
   assert.ok(dockerfile.indexOf('python3') < dockerfile.indexOf('RUN pnpm plugins:build'));
 });
