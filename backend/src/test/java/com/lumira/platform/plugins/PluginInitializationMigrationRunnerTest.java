@@ -20,27 +20,30 @@ class PluginInitializationMigrationRunnerTest {
     @Test
     void eachBundledPluginAndExampleContainsOneFinalInitializationAndMetadataOnlyHistory()
             throws Exception {
-        int count = 0;
-        for (String relative :
-                List.of(
-                        "alipay-pay",
-                        "feedback",
-                        "localization",
-                        "mfa",
-                        "payment-core",
-                        "sensitive-words",
-                        "wechat-pay",
-                        "sdk/examples/runtime-observer",
-                        "sdk/examples/verification-debugger")) {
-            var directory = root().resolve("plugins/" + relative + "/migrations");
-            String id = directory.getParent().getFileName().toString();
-            var catalog = PluginInitializationMigrationRunner.readCatalog(id, directory);
-            assertTrue(
-                    Files.readString(directory.resolve(catalog.script()))
-                            .contains("initialization"));
-            count++;
+        var directories = new ArrayList<Path>();
+        try (var children = Files.list(root().resolve("plugins"))) {
+            children.filter(Files::isDirectory)
+                    .map(directory -> directory.resolve("migrations"))
+                    .filter(Files::isDirectory)
+                    .sorted()
+                    .forEach(directories::add);
         }
-        assertEquals(9, count);
+        try (var examples = Files.list(root().resolve("plugins/sdk/examples"))) {
+            examples.filter(Files::isDirectory)
+                    .map(directory -> directory.resolve("migrations"))
+                    .filter(Files::isDirectory)
+                    .sorted()
+                    .forEach(directories::add);
+        }
+        assertTrue(directories.size() >= 11, "Expected all bundled plugins and examples");
+        for (Path directory : directories) {
+            String id = directory.getParent().getFileName().toString();
+            PluginMigrationGrantGuard.rejectUntrustedMutations(directory);
+            var catalog = PluginInitializationMigrationRunner.readCatalog(id, directory);
+            assertFalse(
+                    Files.readString(directory.resolve(catalog.script())).isBlank(),
+                    "Empty initialization script in " + id);
+        }
     }
 
     @Test

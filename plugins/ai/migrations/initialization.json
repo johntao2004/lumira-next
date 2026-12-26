@@ -3,5 +3,12 @@
   "pluginId": "ai",
   "version": "1",
   "script": "V1__plugin_initialization.sql",
-  "publishedMigrations": []
+  "publishedMigrations": [
+    {
+      "version": "1",
+      "description": "plugin initialization",
+      "script": "V1__plugin_initialization.sql",
+      "checksum": -411314733
+    }
+  ]
 }

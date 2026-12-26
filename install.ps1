@@ -341,6 +341,23 @@ function Test-AllImagesExist {
   return $true
 }
 
+function Get-SourceRev([string]$ProjectDir) {
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return "" }
+  $inside = (& git -C $ProjectDir rev-parse --is-inside-work-tree 2>$null)
+  if ($LASTEXITCODE -ne 0 -or $inside -ne "true") { return "" }
+  $hashes = (& git -C $ProjectDir rev-parse HEAD:backend HEAD:plugins HEAD:apps HEAD:deploy 2>$null)
+  if ($LASTEXITCODE -ne 0) { return "" }
+  return ($hashes -join "-")
+}
+
+function Test-ImagesMatchSource([string]$ProjectDir) {
+  $cur = Get-SourceRev $ProjectDir
+  if (-not $cur) { return $true }
+  $revFile = Join-Path $ProjectDir ".runtime\docker-build-rev"
+  if (-not (Test-Path $revFile)) { return $false }
+  return ((Get-Content -Path $revFile -Raw -ErrorAction SilentlyContinue).Trim() -eq $cur)
+}
+
 function Test-StackHealthy([string]$ComposeFile, [string]$EnvFile, [string]$Port) {
   $running = (& docker compose -f $ComposeFile --env-file $EnvFile ps --status running --services 2>$null)
   $matched = @($running | Where-Object { $_ -in @("database","office-worker","server","web","edge") })
@@ -420,7 +437,7 @@ if ($Action -notin @("start", "up")) {
         Write-Info "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
         & docker rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge *> $null
       }
-      Remove-Item -Path $envFile, (Join-Path $projectDir ".runtime\docker-install.log") -Force -ErrorAction SilentlyContinue
+      Remove-Item -Path $envFile, (Join-Path $projectDir ".runtime\docker-install.log"), (Join-Path $projectDir ".runtime\docker-build-rev") -Force -ErrorAction SilentlyContinue
       Write-Ok "已彻底清空所有 Lumira 容器、网络、数据卷与密钥配置（未自动重启）" "All Lumira containers, networks, volumes & keys removed (not restarted)"
       Write-Info "如需重新安装启动，请运行: .\install.ps1" "To install & start fresh, run: .\install.ps1"
       exit 0
@@ -480,10 +497,13 @@ if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $H
     $BuildFlag = "--no-build"
     $BuildZh = "跳过编译，直接启动全部 5 个容器"
     $BuildEn = "Skipping build; starting all 5 containers"
-  } elseif ($env:LUMIRA_REBUILD -ne "1" -and (Test-AllImagesExist)) {
+  } elseif ($env:LUMIRA_REBUILD -ne "1" -and (Test-AllImagesExist) -and (Test-ImagesMatchSource $ProjectDir)) {
     $BuildFlag = "--no-build"
-    $BuildZh = "检测到 5 个镜像已就绪，跳过编译直接启动"
-    $BuildEn = "All 5 images already exist; skipping build and starting"
+    $BuildZh = "检测到 5 个镜像与当前源码一致，跳过编译直接启动"
+    $BuildEn = "All 5 images match current source; skipping build and starting"
+  } elseif (Test-AllImagesExist) {
+    $BuildZh = "检测到源码已更新，正在增量重编并启动全部 5 个容器"
+    $BuildEn = "Source updated; incrementally rebuilding and starting all 5 containers"
   }
 
   function Sync-DbRoles {
@@ -553,6 +573,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE lumira_migrator IN SCHEMA public GRANT USAGE, 
       }
       Fail "容器启动失败，请根据上方异常服务日志排查，完整日志: $InstallLog" "Container startup failed; see failing service logs above. Full log: $InstallLog"
     }
+  }
+
+  $curRev = Get-SourceRev $ProjectDir
+  if ($curRev) {
+    Set-Content -Path (Join-Path $RuntimeDir "docker-build-rev") -Value $curRev -NoNewline -Encoding UTF8
   }
 
   Write-Step "5/5" "等待服务健康就绪..." "Waiting for services to become healthy..."

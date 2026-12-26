@@ -555,6 +555,20 @@ all_images_exist() {
   return 0
 }
 
+current_source_rev() {
+  if command -v git >/dev/null 2>&1 && git -C "$PROJECT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$PROJECT_DIR" rev-parse HEAD:backend HEAD:plugins HEAD:apps HEAD:deploy 2>/dev/null | tr '\n' '-' || true
+  fi
+}
+
+images_match_source() {
+  local rev_file="$PROJECT_DIR/.runtime/docker-build-rev"
+  local cur_rev
+  cur_rev="$(current_source_rev)"
+  [ -z "$cur_rev" ] && return 0
+  [ -f "$rev_file" ] && [ "$(cat "$rev_file" 2>/dev/null || true)" = "$cur_rev" ]
+}
+
 stack_is_healthy() {
   local port="$1"
   local running_count
@@ -659,7 +673,7 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
         info_log "正在删除 5 个本地 Lumira 镜像..." "Removing all 5 local Lumira images..."
         $DOCKER_CMD rmi -f lumira-database:18.6 lumira-next-office-worker lumira-next-server lumira-next-web lumira-next-edge >/dev/null 2>&1 || true
       fi
-      rm -f "$PROJECT_DIR/deploy/.env" "$PROJECT_DIR/.runtime/docker-install.log"
+      rm -f "$PROJECT_DIR/deploy/.env" "$PROJECT_DIR/.runtime/docker-install.log" "$PROJECT_DIR/.runtime/docker-build-rev"
       ok_log "已彻底清空所有 Lumira 容器、网络、数据卷与密钥配置（未自动重启）" "All Lumira containers, networks, volumes & keys removed (not restarted)"
       info_log "如需重新安装启动，请运行: bash install.sh" "To install & start fresh, run: bash install.sh"
       exit 0
@@ -720,10 +734,13 @@ else
     BUILD_FLAG="--no-build"
     BUILD_ZH="跳过编译，直接启动全部 5 个容器"
     BUILD_EN="Skipping build; starting all 5 containers"
-  elif [ "${LUMIRA_REBUILD:-0}" != "1" ] && all_images_exist; then
+  elif [ "${LUMIRA_REBUILD:-0}" != "1" ] && all_images_exist && images_match_source; then
     BUILD_FLAG="--no-build"
-    BUILD_ZH="检测到 5 个镜像已就绪，跳过编译直接启动"
-    BUILD_EN="All 5 images already exist; skipping build and starting"
+    BUILD_ZH="检测到 5 个镜像与当前源码一致，跳过编译直接启动"
+    BUILD_EN="All 5 images match current source; skipping build and starting"
+  elif all_images_exist; then
+    BUILD_ZH="检测到源码已更新，正在增量重编并启动全部 5 个容器"
+    BUILD_EN="Source updated; incrementally rebuilding and starting all 5 containers"
   fi
 
   sync_db_roles() {
@@ -797,6 +814,11 @@ SQL
       dump_service_diagnostics
       die "容器启动失败，请根据上方异常服务日志排查，完整日志: ${INSTALL_LOG}" "Container startup failed; see failing service logs above. Full log: ${INSTALL_LOG}"
     fi
+  fi
+
+  CUR_SRC_REV="$(current_source_rev)"
+  if [ -n "$CUR_SRC_REV" ]; then
+    printf "%s" "$CUR_SRC_REV" >"$PROJECT_DIR/.runtime/docker-build-rev"
   fi
 
   step_log "5/5" "等待服务健康就绪..." "Waiting for services to become healthy..."
