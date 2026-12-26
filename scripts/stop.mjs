@@ -10,7 +10,13 @@ const runtime = path.join(root, ".runtime");
 const file = path.join(runtime, "processes.json");
 const officeWorkerLogFile = path.join(runtime, "office-worker.log");
 
-console.log("正在停止 Lumira 本地服务... / Stopping Lumira local services...");
+const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code, text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : text);
+const green = (t) => paint("32", t);
+const yellow = (t) => paint("33", t);
+const dim = (t) => paint("2", t);
+
+console.log(yellow("-> 正在停止 Lumira 本地服务... / Stopping Lumira local services..."));
 
 if (existsSync(file)) {
   const processes = JSON.parse(readFileSync(file));
@@ -37,5 +43,5 @@ if (existsSync(file)) {
 }
 
 await stopOfficeWorker("local", { logFile: officeWorkerLogFile });
-console.log("✓ Lumira 本地服务已全部停止 / All Lumira local services stopped.");
-console.log("  （外部 PostgreSQL 数据库保持运行 / External PostgreSQL database was left running.）");
+console.log(green("✓ Lumira 本地服务已全部停止 / All Lumira local services stopped."));
+console.log(dim("  （外部 PostgreSQL 数据库保持运行 / External PostgreSQL database was left running.）"));

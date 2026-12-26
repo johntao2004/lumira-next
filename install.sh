@@ -2,6 +2,7 @@
 set -euo pipefail
 
 # Lumira One-Click Installer & Docker Stack Manager (Chinese + English)
+# Supports: Ubuntu/Debian, RHEL/CentOS/Rocky/Alma/Fedora, Alpine, openSUSE, Arch, macOS, Windows (Git Bash/WSL2)
 # Usage:
 #   bash install.sh [start|stop|restart|status|logs]
 
@@ -14,21 +15,63 @@ OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
 START_TS="$(date +%s)"
 
+# Color palette (enabled on TTY unless NO_COLOR is set)
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  C_RESET="$(printf '\033[0m')"
+  C_BOLD="$(printf '\033[1m')"
+  C_DIM="$(printf '\033[2m')"
+  C_RED="$(printf '\033[31m')"
+  C_GREEN="$(printf '\033[32m')"
+  C_YELLOW="$(printf '\033[33m')"
+  C_BLUE="$(printf '\033[34m')"
+  C_CYAN="$(printf '\033[36m')"
+else
+  C_RESET=""
+  C_BOLD=""
+  C_DIM=""
+  C_RED=""
+  C_GREEN=""
+  C_YELLOW=""
+  C_BLUE=""
+  C_CYAN=""
+fi
+
+IS_WINDOWS_BASH=0
+case "$OS_NAME" in
+  MINGW*|MSYS*|CYGWIN*) IS_WINDOWS_BASH=1 ;;
+esac
+
 SUDO_CMD=""
-if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+if [ "$IS_WINDOWS_BASH" -eq 0 ] && [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
   SUDO_CMD="sudo"
 fi
 
 DOCKER_CMD="docker"
 
 banner() {
-  printf "\n%s\n" "$LINE"
-  printf "  %s\n" "$1"
-  printf "%s\n" "$LINE"
+  printf "\n%s%s%s\n" "${C_CYAN}${C_BOLD}" "$LINE" "${C_RESET}"
+  printf "%s  %s%s\n" "${C_CYAN}${C_BOLD}" "$1" "${C_RESET}"
+  printf "%s%s%s\n" "${C_CYAN}${C_BOLD}" "$LINE" "${C_RESET}"
+}
+
+step_log() {
+  printf "%s[%s]%s %s%s%s\n" "${C_BLUE}${C_BOLD}" "$1" "${C_RESET}" "${C_BOLD}" "$2" "${C_RESET}"
+}
+
+ok_log() {
+  printf "%s  ✓ %s%s\n" "${C_GREEN}" "$1" "${C_RESET}"
+}
+
+info_log() {
+  printf "%s  -> %s%s\n" "${C_YELLOW}" "$1" "${C_RESET}"
+}
+
+dim_log() {
+  printf "%s     %s%s\n" "${C_DIM}" "$1" "${C_RESET}"
 }
 
 die() {
-  printf "\n✗ %s\n" "$1" >&2
+  printf "\n%s✗ %s%s\n" "${C_RED}${C_BOLD}" "$1" "${C_RESET}" >&2
   exit 1
 }
 
@@ -42,9 +85,9 @@ tail_log() {
   local file="$1"
   local lines="${2:-30}"
   if [ -f "$file" ]; then
-    printf "\n--- 日志末尾 / Last %s lines of %s ---\n" "$lines" "$file" >&2
+    printf "\n%s--- 日志末尾 / Last %s lines of %s ---%s\n" "${C_RED}" "$lines" "$file" "${C_RESET}" >&2
     tail -n "$lines" "$file" >&2 || true
-    printf "%s\n" "----------------------------------------" >&2
+    printf "%s----------------------------------------%s\n" "${C_RED}" "${C_RESET}" >&2
   fi
 }
 
@@ -55,7 +98,7 @@ run_quiet() {
   shift 3
 
   mkdir -p "$(dirname "$log_file")"
-  printf "  -> %s / %s...\n" "$zh" "$en"
+  info_log "${zh} / ${en}..."
   local step_ts
   step_ts="$(date +%s)"
 
@@ -66,7 +109,7 @@ run_quiet() {
     sleep 2
     ticks=$((ticks + 2))
     if [ $((ticks % 16)) -eq 0 ]; then
-      printf "     ...仍在执行中，已耗时 %ss / Still working (%ss)...\n" "$ticks" "$ticks"
+      dim_log "...仍在执行中，已耗时 ${ticks}s / Still working (${ticks}s)..."
     fi
   done
 
@@ -79,7 +122,7 @@ run_quiet() {
     tail_log "$log_file" 30
     die "${zh}失败 / ${en} failed (exit ${status}). 完整日志 / Full log: ${log_file}"
   fi
-  printf "  ✓ %s完成 / %s done (%s)\n" "$zh" "$en" "$(elapsed_since "$step_ts")"
+  ok_log "${zh}完成 / ${en} done ($(elapsed_since "$step_ts"))"
 }
 
 install_linux_packages() {
@@ -95,6 +138,12 @@ install_linux_packages() {
   elif command -v yum >/dev/null 2>&1; then
     run_quiet "正在安装缺失系统组件 (${pkgs[*]})" "Installing missing packages (${pkgs[*]})" "$log_file" \
       ${SUDO_CMD} yum install -y "${pkgs[@]}"
+  elif command -v zypper >/dev/null 2>&1; then
+    run_quiet "正在安装缺失系统组件 (${pkgs[*]})" "Installing missing packages (${pkgs[*]})" "$log_file" \
+      ${SUDO_CMD} zypper --non-interactive install "${pkgs[@]}"
+  elif command -v pacman >/dev/null 2>&1; then
+    run_quiet "正在安装缺失系统组件 (${pkgs[*]})" "Installing missing packages (${pkgs[*]})" "$log_file" \
+      ${SUDO_CMD} pacman -Sy --noconfirm --needed "${pkgs[@]}"
   elif command -v apk >/dev/null 2>&1; then
     run_quiet "正在安装缺失系统组件 (${pkgs[*]})" "Installing missing packages (${pkgs[*]})" "$log_file" \
       ${SUDO_CMD} apk add --no-cache "${pkgs[@]}"
@@ -114,6 +163,12 @@ install_linux_docker() {
   elif command -v yum >/dev/null 2>&1; then
     run_quiet "未检测到 Docker，正在自动安装 Docker 与 Compose 插件" "Docker not found; installing Docker & Compose plugin" "$log_file" \
       bash -c "${SUDO_CMD} yum install -y docker docker-compose-plugin || ${SUDO_CMD} yum install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin"
+  elif command -v zypper >/dev/null 2>&1; then
+    run_quiet "未检测到 Docker，正在自动安装 Docker 与 Compose 插件" "Docker not found; installing Docker & Compose plugin" "$log_file" \
+      ${SUDO_CMD} zypper --non-interactive install docker docker-compose
+  elif command -v pacman >/dev/null 2>&1; then
+    run_quiet "未检测到 Docker，正在自动安装 Docker 与 Compose 插件" "Docker not found; installing Docker & Compose plugin" "$log_file" \
+      ${SUDO_CMD} pacman -Sy --noconfirm --needed docker docker-compose
   elif command -v apk >/dev/null 2>&1; then
     run_quiet "未检测到 Docker，正在自动安装 Docker 与 Compose 插件" "Docker not found; installing Docker & Compose plugin" "$log_file" \
       ${SUDO_CMD} apk add --no-cache docker docker-cli-compose
@@ -149,7 +204,7 @@ ensure_docker() {
     elif [ -n "$SUDO_CMD" ] && $SUDO_CMD docker info >/dev/null 2>&1; then
       DOCKER_CMD="$SUDO_CMD docker"
     else
-      die "Docker 服务未运行，请执行 'sudo systemctl start docker' 后重试 / Docker daemon is not running."
+      die "Docker 服务未运行，请执行 'sudo systemctl start docker'（WSL2 请先打开 Docker Desktop）后重试 / Docker daemon is not running."
     fi
 
     if ! $DOCKER_CMD compose version >/dev/null 2>&1; then
@@ -166,7 +221,7 @@ ensure_docker() {
     fi
 
     if ! docker info >/dev/null 2>&1; then
-      printf "  -> 正在启动 Docker Desktop，等待引擎就绪... / Starting Docker Desktop and waiting for engine...\n"
+      info_log "正在启动 Docker Desktop，等待引擎就绪... / Starting Docker Desktop and waiting for engine..."
       open -a Docker >/dev/null 2>&1 || true
       local waited=0
       while ! docker info >/dev/null 2>&1; do
@@ -178,8 +233,30 @@ ensure_docker() {
       done
     fi
     DOCKER_CMD="docker"
+  elif [ "$IS_WINDOWS_BASH" -eq 1 ]; then
+    if ! command -v docker >/dev/null 2>&1; then
+      if command -v winget.exe >/dev/null 2>&1; then
+        run_quiet "未检测到 Docker，正在通过 winget 安装 Docker Desktop" "Docker not found; installing Docker Desktop via winget" "$log_file" \
+          winget.exe install --id Docker.DockerDesktop -e --silent --accept-package-agreements --accept-source-agreements
+      else
+        die "未检测到 Docker Desktop，建议在 Windows PowerShell 运行 '.\\install.ps1' 或先安装 Docker Desktop / Docker Desktop not found."
+      fi
+    fi
+    if ! docker info >/dev/null 2>&1; then
+      info_log "正在启动 Docker Desktop，等待引擎就绪... / Starting Docker Desktop and waiting for engine..."
+      cmd.exe /c start "" "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe" >/dev/null 2>&1 || true
+      local waited=0
+      while ! docker info >/dev/null 2>&1; do
+        sleep 2
+        waited=$((waited + 2))
+        if [ "$waited" -ge 90 ]; then
+          die "等待 Docker Desktop 启动超时，请确认已打开 Docker Desktop 后重试 / Timed out waiting for Docker Desktop."
+        fi
+      done
+    fi
+    DOCKER_CMD="docker"
   else
-    die "暂不支持当前系统 (${OS_NAME})，请在 Linux 或 macOS 上运行 / Unsupported OS (${OS_NAME}); use Linux or macOS."
+    die "暂不支持当前系统 (${OS_NAME})，支持 Linux / macOS / Windows / Unsupported OS (${OS_NAME})."
   fi
 
   if ! $DOCKER_CMD compose version >/dev/null 2>&1; then
@@ -191,13 +268,13 @@ resolve_project_dir() {
   local log_file="$1"
   if [ -f "$PWD/deploy/compose.yml" ]; then
     PROJECT_DIR="$PWD"
-    printf "  ✓ 使用当前项目目录 / Using current directory: %s\n" "$PROJECT_DIR"
+    ok_log "使用当前项目目录 / Using current directory: ${PROJECT_DIR}"
     return
   fi
 
   if [ -f "$INSTALL_DIR/deploy/compose.yml" ]; then
     PROJECT_DIR="$(cd "$INSTALL_DIR" && pwd)"
-    printf "  ✓ 已检测到安装目录 / Using existing directory: %s\n" "$PROJECT_DIR"
+    ok_log "已检测到安装目录 / Using existing directory: ${PROJECT_DIR}"
     return
   fi
 
@@ -226,12 +303,12 @@ rand_base64_32() {
 ensure_env_file() {
   local env_file="$PROJECT_DIR/deploy/.env"
   if [ -f "$env_file" ]; then
-    printf "  ✓ 保留已有密钥配置 / Keeping existing configuration: deploy/.env\n"
+    ok_log "保留已有密钥配置 / Keeping existing configuration: deploy/.env"
     return
   fi
 
   local default_bind="0.0.0.0"
-  if [ "$OS_NAME" = "Darwin" ]; then
+  if [ "$OS_NAME" = "Darwin" ] || [ "$IS_WINDOWS_BASH" -eq 1 ]; then
     default_bind="127.0.0.1"
   fi
   local bind_host="${LUMIRA_BIND_HOST:-$default_bind}"
@@ -265,8 +342,8 @@ LUMIRA_SECRET_ACTIVE_KEY=primary
 LUMIRA_BOOTSTRAP_PASSWORD=${admin_pw}
 LUMIRA_OFFICE_WORKER_TOKEN=${worker_token}
 EOF
-  chmod 600 "$env_file"
-  printf "  ✓ 已自动生成全套随机安全密钥 / Generated all security keys: deploy/.env\n"
+  chmod 600 "$env_file" 2>/dev/null || true
+  ok_log "已自动生成全套随机安全密钥 / Generated all security keys: deploy/.env"
 }
 
 read_env_value() {
@@ -278,7 +355,7 @@ read_env_value() {
     return
   fi
   local val
-  val="$(grep -E "^${key}=" "$env_file" | tail -n 1 | cut -d= -f2- || true)"
+  val="$(grep -E "^${key}=" "$env_file" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)"
   if [ -n "$val" ]; then
     printf "%s" "$val"
   else
@@ -298,18 +375,18 @@ wait_for_ready() {
   local timeout_sec=180
   local waited=0
 
-  printf "  -> 等待控制台与后端接口就绪 (%s) / Waiting for web console & backend (%s)...\n" "$url" "$url"
+  info_log "等待控制台与后端接口就绪 (${url}) / Waiting for web console & backend (${url})..."
   while [ "$waited" -lt "$timeout_sec" ]; do
     local code
     code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "$url" || true)"
     if [ "$code" = "200" ]; then
-      printf "  ✓ 全部服务健康就绪 / All services healthy (%ss)\n" "$waited"
+      ok_log "全部服务健康就绪 / All services healthy (${waited}s)"
       return 0
     fi
     sleep 2
     waited=$((waited + 2))
     if [ $((waited % 20)) -eq 0 ]; then
-      printf "     ...后端正在初始化数据库基线与插件 (%ss) / Backend initializing schema & plugins (%ss)...\n" "$waited" "$waited"
+      dim_log "...后端正在初始化数据库基线与插件 (${waited}s) / Backend initializing schema & plugins (${waited}s)..."
     fi
   done
 
@@ -336,16 +413,16 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
 
   case "$ACTION" in
     stop|down)
-      printf "正在停止 Lumira Docker 服务... / Stopping Lumira Docker services...\n"
+      info_log "正在停止 Lumira Docker 服务... / Stopping Lumira Docker services..."
       compose_exec stop
-      printf "✓ Lumira 容器已全部停止（数据库与文件数据卷已保留） / All Lumira containers stopped (data volumes preserved).\n"
+      ok_log "Lumira 容器已全部停止（数据库与文件数据卷已保留） / All Lumira containers stopped (data volumes preserved)."
       exit 0
       ;;
     status)
       banner "Lumira 运行状态 / Lumira Service Status"
       compose_exec ps
       PORT_VAL="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
-      printf "\n  访问地址 / Access URL : http://127.0.0.1:%s/user/login\n\n" "$PORT_VAL"
+      printf "\n  访问地址 / Access URL : %shttp://127.0.0.1:%s/user/login%s\n\n" "${C_CYAN}${C_BOLD}" "$PORT_VAL" "${C_RESET}"
       exit 0
       ;;
     logs)
@@ -354,11 +431,11 @@ if [ "$ACTION" != "start" ] && [ "$ACTION" != "up" ]; then
       exit 0
       ;;
     restart)
-      printf "正在重启 Lumira 服务... / Restarting Lumira services...\n"
+      info_log "正在重启 Lumira 服务... / Restarting Lumira services..."
       compose_exec restart
       PORT_VAL="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_HTTP_PORT" "8010")"
       wait_for_ready "$PORT_VAL"
-      printf "✓ 重启完成 / Restart complete: http://127.0.0.1:%s/user/login\n" "$PORT_VAL"
+      ok_log "重启完成 / Restart complete: http://127.0.0.1:${PORT_VAL}/user/login"
       exit 0
       ;;
     *)
@@ -373,27 +450,27 @@ BOOTSTRAP_LOG="${TMPDIR:-/tmp}/lumira-install.log"
 
 banner "Lumira 一键安装与启动 / Lumira One-Click Installer (${OS_NAME} ${ARCH_NAME})"
 
-printf "[1/5] 检测系统环境（缺什么自动补什么） / Detecting environment & installing prerequisites...\n"
+step_log "1/5" "检测系统环境（缺什么自动补什么） / Detecting environment & installing prerequisites..."
 ensure_docker "$BOOTSTRAP_LOG"
-printf "  ✓ Docker 与 Docker Compose v2 就绪 / Docker & Compose v2 ready\n"
+ok_log "Docker 与 Docker Compose v2 就绪 / Docker & Compose v2 ready"
 
-printf "[2/5] 准备项目代码 / Preparing Lumira repository...\n"
+step_log "2/5" "准备项目代码 / Preparing Lumira repository..."
 resolve_project_dir "$BOOTSTRAP_LOG"
 
 INSTALL_LOG="$PROJECT_DIR/.runtime/docker-install.log"
 mkdir -p "$PROJECT_DIR/.runtime"
 : >"$INSTALL_LOG"
 
-printf "[3/5] 校验并生成安全密钥 / Checking & generating security keys...\n"
+step_log "3/5" "校验并生成安全密钥 / Checking & generating security keys..."
 ensure_env_file
 
-printf "[4/5] 启动全部 5 个容器服务 / Building & starting all 5 Docker services...\n"
-printf "  服务顺序 / Startup order:\n"
-printf "    1. database      (PostgreSQL 18.6 数据库)\n"
-printf "    2. office-worker (LibreOffice 无网隔离文档预览)\n"
-printf "    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)\n"
-printf "    4. web           (Umi 前端静态应用)\n"
-printf "    5. edge          (Caddy 统一入口网关)\n"
+step_log "4/5" "启动全部 5 个容器服务 / Building & starting all 5 Docker services..."
+printf "%s  服务顺序 / Startup order:%s\n" "${C_DIM}" "${C_RESET}"
+printf "%s    1. database      (PostgreSQL 18.6 数据库)%s\n" "${C_DIM}" "${C_RESET}"
+printf "%s    2. office-worker (LibreOffice 无网隔离文档预览)%s\n" "${C_DIM}" "${C_RESET}"
+printf "%s    3. server        (Spring Boot / Java 25 后端 API + 15 个核心插件)%s\n" "${C_DIM}" "${C_RESET}"
+printf "%s    4. web           (Umi 前端静态应用)%s\n" "${C_DIM}" "${C_RESET}"
+printf "%s    5. edge          (Caddy 统一入口网关)%s\n" "${C_DIM}" "${C_RESET}"
 
 BUILD_FLAG="--build"
 if [ "${LUMIRA_NO_BUILD:-0}" = "1" ]; then
@@ -413,23 +490,26 @@ BIND_HOST="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_BIND_HOST" "127.0
 ADMIN_PASS="$(read_env_value "$PROJECT_DIR/deploy/.env" "LUMIRA_BOOTSTRAP_PASSWORD" "")"
 SERVER_IP="$(detect_server_ip)"
 
-printf "[5/5] 等待服务健康就绪 / Waiting for services to become healthy...\n"
+step_log "5/5" "等待服务健康就绪 / Waiting for services to become healthy..."
 wait_for_ready "$HTTP_PORT"
 
 banner "Lumira 部署并启动成功 / Lumira is Ready ($(elapsed_since "$START_TS"))"
-printf "  本机访问 / Local URL     : http://127.0.0.1:%s/user/login  (端口 / Port: %s)\n" "$HTTP_PORT" "$HTTP_PORT"
+printf "  本机访问 / Local URL     : %shttp://127.0.0.1:%s/user/login%s  %s(端口 / Port: %s)%s\n" \
+  "${C_CYAN}${C_BOLD}" "$HTTP_PORT" "${C_RESET}" "${C_GREEN}" "$HTTP_PORT" "${C_RESET}"
 if [ "$BIND_HOST" = "0.0.0.0" ] && [ -n "$SERVER_IP" ]; then
-  printf "  外网访问 / Server URL    : http://%s:%s/user/login\n" "$SERVER_IP" "$HTTP_PORT"
+  printf "  外网访问 / Server URL    : %shttp://%s:%s/user/login%s\n" \
+    "${C_CYAN}${C_BOLD}" "$SERVER_IP" "$HTTP_PORT" "${C_RESET}"
 fi
-printf "  初始账号 / Admin User    : admin\n"
+printf "  初始账号 / Admin User    : %sadmin%s\n" "${C_YELLOW}${C_BOLD}" "${C_RESET}"
 if [ -n "$ADMIN_PASS" ]; then
-  printf "  初始密码 / Initial Pass  : %s  (首次登录需改密 / must change on first login)\n" "$ADMIN_PASS"
+  printf "  初始密码 / Initial Pass  : %s%s%s  %s(首次登录需改密 / must change on first login)%s\n" \
+    "${C_YELLOW}${C_BOLD}" "$ADMIN_PASS" "${C_RESET}" "${C_DIM}" "${C_RESET}"
 fi
-printf "  密钥配置 / Config File   : %s/deploy/.env\n" "$PROJECT_DIR"
-printf "  安装日志 / Install Log   : %s\n" "$INSTALL_LOG"
+printf "%s  密钥配置 / Config File   : %s/deploy/.env%s\n" "${C_DIM}" "$PROJECT_DIR" "${C_RESET}"
+printf "%s  安装日志 / Install Log   : %s%s\n" "${C_DIM}" "$INSTALL_LOG" "${C_RESET}"
 printf "\n"
-printf "  查看状态 / Status        : bash install.sh status\n"
-printf "  停止服务 / Stop          : bash install.sh stop\n"
-printf "  重启服务 / Restart       : bash install.sh restart\n"
-printf "  查看日志 / View Logs     : bash install.sh logs\n"
-printf "%s\n\n" "$LINE"
+printf "  查看状态 / Status        : %sbash install.sh status%s\n" "${C_CYAN}" "${C_RESET}"
+printf "  停止服务 / Stop          : %sbash install.sh stop%s\n" "${C_CYAN}" "${C_RESET}"
+printf "  重启服务 / Restart       : %sbash install.sh restart%s\n" "${C_CYAN}" "${C_RESET}"
+printf "  查看日志 / View Logs     : %sbash install.sh logs%s\n" "${C_CYAN}" "${C_RESET}"
+printf "%s%s%s\n\n" "${C_CYAN}${C_BOLD}" "$LINE" "${C_RESET}"

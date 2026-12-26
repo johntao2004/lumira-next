@@ -25,6 +25,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const line = "================================================================";
 const formatElapsed = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
+const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code, text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : text);
+const bold = (t) => paint("1", t);
+const dim = (t) => paint("2", t);
+const green = (t) => paint("32", t);
+const yellow = (t) => paint("33", t);
+const blueBold = (t) => paint("1;34", t);
+const cyan = (t) => paint("36", t);
+const cyanBold = (t) => paint("1;36", t);
+
+const step = (num, text) => console.log(`${blueBold(`[${num}]`)} ${bold(text)}`);
+const ok = (text) => console.log(green(`  ✓ ${text}`));
+const info = (text) => console.log(yellow(`  -> ${text}`));
+
 function readLogTail(filePath, lines = 25) {
   try {
     const content = readFileSync(filePath, "utf8").trim();
@@ -116,6 +130,8 @@ await withLocalRuntimeLock(root, "start", async () => {
     const candidates = [
       "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
       "/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+      "/usr/lib/jvm/java-25-openjdk-amd64",
+      "/usr/lib/jvm/java-25-openjdk-arm64",
     ];
     if (process.platform === "darwin") {
       const probed = spawnSync("/usr/libexec/java_home", ["-v", "25"], { encoding: "utf8" });
@@ -130,7 +146,7 @@ await withLocalRuntimeLock(root, "start", async () => {
   }
 
   function runQuietBuild(zhLabel, enLabel, command, args, extraEnv = {}) {
-    console.log(`  -> ${zhLabel} / ${enLabel}...`);
+    info(`${zhLabel} / ${enLabel}...`);
     mkdirSync(runtime, { recursive: true });
     const fd = openSync(buildLogFile, "a", 0o600);
     let result;
@@ -152,12 +168,12 @@ await withLocalRuntimeLock(root, "start", async () => {
     }
   }
 
-  console.log(`\n${line}`);
-  console.log("  Lumira 本地服务启动中 / Starting Lumira Local Services");
-  console.log(line);
+  console.log(`\n${cyanBold(line)}`);
+  console.log(cyanBold("  Lumira 本地服务启动中 / Starting Lumira Local Services"));
+  console.log(cyanBold(line));
 
   const step1Start = Date.now();
-  console.log("[1/4] 检查运行环境与构建产物 / Checking environment & build artifacts...");
+  step("1/4", "检查运行环境与构建产物 / Checking environment & build artifacts...");
   const javaHome = resolveJavaHome(process.env);
   const java = path.join(javaHome, "bin/java");
   const node = process.execPath;
@@ -238,9 +254,7 @@ await withLocalRuntimeLock(root, "start", async () => {
   if (localRuntime.pinned) {
     await pluginInventory.assertLocalPluginInventory({ root, config });
   }
-  console.log(
-    `  ✓ 环境与构建产物就绪 / Environment & artifacts ready (${formatElapsed(Date.now() - step1Start)})`,
-  );
+  ok(`环境与构建产物就绪 / Environment & artifacts ready (${formatElapsed(Date.now() - step1Start)})`);
 
   const processes = [];
   function launch(name, command, args, cwd, extraEnv = {}) {
@@ -269,12 +283,10 @@ await withLocalRuntimeLock(root, "start", async () => {
 
   try {
     const step2Start = Date.now();
-    console.log("[2/4] 启动文档预览服务 / Starting Office Preview Worker...");
+    step("2/4", "启动文档预览服务 / Starting Office Preview Worker...");
     if (workerUrl) {
       officeWorker = { url: workerUrl, token: workerToken };
-      console.log(
-        `  ✓ 使用外部文档预览服务 / Using external Office Worker (${officeWorker.url})`,
-      );
+      ok(`使用外部文档预览服务 / Using external Office Worker (${officeWorker.url})`);
     } else {
       managedOfficeWorker = true;
       writeFileSync(officeWorkerLogFile, "", { mode: 0o600 });
@@ -282,25 +294,21 @@ await withLocalRuntimeLock(root, "start", async () => {
         logFile: officeWorkerLogFile,
         onProgress: ({ building, hostPort }) => {
           if (building) {
-            console.log(
-              "  -> 首次构建文档预览 Docker 镜像（仅首次约 2–3 分钟，后续启动仅需数秒） / Building Office Worker image (first run ~2–3 min; subsequent starts take seconds)...",
+            info(
+              "首次构建文档预览 Docker 镜像（仅首次约 2–3 分钟，后续启动仅需数秒） / Building Office Worker image (first run ~2–3 min; subsequent starts take seconds)...",
             );
           } else {
-            console.log(
-              `  -> 启动文档预览隔离容器（端口 ${hostPort}） / Starting isolated Office Worker containers (port ${hostPort})...`,
+            info(
+              `启动文档预览隔离容器（端口 ${hostPort}） / Starting isolated Office Worker containers (port ${hostPort})...`,
             );
           }
         },
       });
-      console.log(
-        `  ✓ 文档预览服务已就绪 / Office Worker ready (${officeWorker.url}, ${formatElapsed(Date.now() - step2Start)})`,
-      );
+      ok(`文档预览服务已就绪 / Office Worker ready (${officeWorker.url}, ${formatElapsed(Date.now() - step2Start)})`);
     }
 
     const step3Start = Date.now();
-    console.log(
-      `[3/4] 启动后端 API 服务 / Starting Backend API Server (Port ${backendPort})...`,
-    );
+    step("3/4", `启动后端 API 服务 / Starting Backend API Server (Port ${backendPort})...`);
     launch("backend", java, ["-jar", backendJar], root, {
       LUMIRA_OFFICE_WORKER_URL: officeWorker.url,
       LUMIRA_OFFICE_WORKER_TOKEN: officeWorker.token,
@@ -336,12 +344,8 @@ await withLocalRuntimeLock(root, "start", async () => {
         timeoutMs: Math.min(startupTimeoutMs, 180000),
         verifyWebAssets: false,
         onReady: (elapsed) => {
-          console.log(
-            `  ✓ 后端 API 已就绪 / Backend API ready (http://127.0.0.1:${backendPort}, ${elapsed})`,
-          );
-          console.log(
-            `[4/4] 启动前端控制台 / Starting Web Console (Port ${frontendPort})...`,
-          );
+          ok(`后端 API 已就绪 / Backend API ready (http://127.0.0.1:${backendPort}, ${elapsed})`);
+          step("4/4", `启动前端控制台 / Starting Web Console (Port ${frontendPort})...`);
         },
       },
       {
@@ -350,9 +354,7 @@ await withLocalRuntimeLock(root, "start", async () => {
         timeoutMs: startupTimeoutMs,
         verifyWebAssets: !productionWeb,
         onReady: (elapsed) => {
-          console.log(
-            `  ✓ 前端控制台已就绪 / Web Console ready (http://127.0.0.1:${frontendPort}, ${elapsed})`,
-          );
+          ok(`前端控制台已就绪 / Web Console ready (http://127.0.0.1:${frontendPort}, ${elapsed})`);
         },
       },
     ];
@@ -414,21 +416,21 @@ await withLocalRuntimeLock(root, "start", async () => {
     const webLoginUrl = `http://127.0.0.1:${frontendPort}/user/login`;
     const backendUrl = `http://127.0.0.1:${backendPort}`;
     const workerPortMatch = /:(\d+)$/.exec(officeWorker.url.replace(/\/$/, ""));
-    const workerPortLabel = workerPortMatch ? ` (端口 / Port: ${workerPortMatch[1]})` : "";
+    const workerPortLabel = workerPortMatch ? green(` (端口 / Port: ${workerPortMatch[1]})`) : "";
 
-    console.log(`\n${line}`);
-    console.log(`  Lumira 启动成功 / Lumira is Ready (${totalElapsed})`);
-    console.log(line);
-    console.log(`  前端控制台 / Web Console : ${webLoginUrl}  (端口 / Port: ${frontendPort})`);
-    console.log(`  后端接口   / Backend API : ${backendUrl}  (端口 / Port: ${backendPort})`);
-    console.log(`  健康检查   / Health      : ${backendUrl}/actuator/health/readiness`);
-    console.log(`  文档预览   / Office      : ${officeWorker.url}${workerPortLabel}`);
-    console.log(`  数据库     / PostgreSQL  : ${summarizeDatabaseUrl(config.LUMIRA_DB_URL)}`);
+    console.log(`\n${cyanBold(line)}`);
+    console.log(cyanBold(`  Lumira 启动成功 / Lumira is Ready (${totalElapsed})`));
+    console.log(cyanBold(line));
+    console.log(`  前端控制台 / Web Console : ${cyanBold(webLoginUrl)}  ${green(`(端口 / Port: ${frontendPort})`)}`);
+    console.log(`  后端接口   / Backend API : ${cyan(backendUrl)}  ${green(`(端口 / Port: ${backendPort})`)}`);
+    console.log(`  健康检查   / Health      : ${dim(`${backendUrl}/actuator/health/readiness`)}`);
+    console.log(`  文档预览   / Office      : ${cyan(officeWorker.url)}${workerPortLabel}`);
+    console.log(`  数据库     / PostgreSQL  : ${dim(summarizeDatabaseUrl(config.LUMIRA_DB_URL))}`);
     console.log("");
-    console.log("  运行日志   / Logs        : .runtime/backend.log, .runtime/web.log, .runtime/office-worker.log");
-    console.log("  停止服务   / Stop        : pnpm stop");
-    console.log("  查看状态   / Status      : pnpm status");
-    console.log(`${line}\n`);
+    console.log(dim("  运行日志   / Logs        : .runtime/backend.log, .runtime/web.log, .runtime/office-worker.log"));
+    console.log(`  停止服务   / Stop        : ${cyan("pnpm stop")}`);
+    console.log(`  查看状态   / Status      : ${cyan("pnpm status")}`);
+    console.log(`${cyanBold(line)}\n`);
     console.log(`Lumira scaffold ready: ${webLoginUrl}`);
   } catch (error) {
     if (error.code === "READINESS_TIMEOUT") throw error;
