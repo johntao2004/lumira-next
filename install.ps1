@@ -490,10 +490,11 @@ if ($env:LUMIRA_REBUILD -ne "1" -and (Test-StackHealthy $ComposeFile $EnvFile $H
         if (-not $cid) { continue }
         $st = (& docker inspect --format '{{.State.Status}}' $cid 2>$null)
         $hl = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' $cid 2>$null)
-        if ($st -ne "running" -or $hl -eq "unhealthy") {
+        $rc = [int](& docker inspect --format '{{.RestartCount}}' $cid 2>$null)
+        if ($st -ne "running" -or $rc -gt 0 -or ($hl -and $hl -ne "healthy")) {
           Write-Host ""
-          Write-Host "--- 异常服务日志 ($svc`: status=$st health=$hl) ---" -ForegroundColor Red
-          & docker compose -f $ComposeFile --env-file $EnvFile logs --no-color --tail=60 $svc
+          Write-Host "--- 异常服务日志 ($svc`: status=$st health=$hl restarts=$rc) ---" -ForegroundColor Red
+          & docker compose -f $ComposeFile --env-file $EnvFile logs --no-color --tail=80 $svc
         }
       }
       Fail "容器启动失败，请根据上方异常服务日志排查，完整日志: $InstallLog" "Container startup failed; see failing service logs above. Full log: $InstallLog"

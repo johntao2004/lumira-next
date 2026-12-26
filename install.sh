@@ -709,15 +709,16 @@ else
     printf "\n%s--- 容器状态诊断 / Container Status ---%s\n" "${C_RED}${C_BOLD}" "${C_RESET}" >&2
     compose_exec ps -a 2>&1 | tee -a "$INSTALL_LOG" >&2 || true
     for svc in server database office-worker web edge; do
-      local cid status health
+      local cid status health restarts
       cid="$(compose_exec ps -q "$svc" 2>/dev/null | head -n 1 || true)"
       [ -z "$cid" ] && continue
       status="$($DOCKER_CMD inspect --format '{{.State.Status}}' "$cid" 2>/dev/null || true)"
       health="$($DOCKER_CMD inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$cid" 2>/dev/null || true)"
-      if [ "$status" != "running" ] || [ "$health" = "unhealthy" ]; then
-        printf "\n%s--- 异常服务日志 (%s: status=%s health=%s) ---%s\n" "${C_RED}${C_BOLD}" "$svc" "$status" "${health:-none}" "${C_RESET}" >&2
+      restarts="$($DOCKER_CMD inspect --format '{{.RestartCount}}' "$cid" 2>/dev/null || printf '0')"
+      if [ "$status" != "running" ] || [ "${restarts:-0}" -gt 0 ] || { [ -n "$health" ] && [ "$health" != "healthy" ]; }; then
+        printf "\n%s--- 异常服务日志 (%s: status=%s health=%s restarts=%s) ---%s\n" "${C_RED}${C_BOLD}" "$svc" "$status" "${health:-none}" "${restarts:-0}" "${C_RESET}" >&2
         printf "%s--- Failing service logs (%s) ---%s\n" "${C_RED}" "$svc" "${C_RESET}" >&2
-        compose_exec logs --no-color --tail=60 "$svc" 2>&1 | tee -a "$INSTALL_LOG" >&2 || true
+        compose_exec logs --no-color --tail=80 "$svc" 2>&1 | tee -a "$INSTALL_LOG" >&2 || true
       fi
     done
   }
